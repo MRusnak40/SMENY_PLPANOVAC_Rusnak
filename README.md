@@ -1,6 +1,6 @@
 # Hospital shift planning
 
-The project currently contains a React/Vite frontend scaffold and a minimal FastAPI backend. Project specifications are in `DESCRIPTION/`.
+The project contains an interactive React/Vite frontend styled with Tailwind CSS and a minimal FastAPI backend. Project specifications and the source wireframe are in `DESCRIPTION/`.
 
 ## Prerequisites
 
@@ -20,6 +20,10 @@ npm run dev
 ```
 
 Open the URL printed by Vite, usually `http://localhost:5173`.
+
+The frontend starts in demo mode and does not require the backend. Select an example account on the login screen; all seeded accounts use `demo123`. The account switcher lets you compare management and staff views. Demo changes are in memory and reset on a full page reload. Generation is a visual simulation, not a scheduling algorithm.
+
+See [frontend setup](frontend/README.md) and the [proposed backend API contract](frontend/API.md) for integration.
 
 ## Backend
 
@@ -44,4 +48,4 @@ The backend is available at `http://127.0.0.1:8000`; interactive API documentati
 
 Install dependencies during initial setup and after dependency changes. On subsequent runs, use `npm run dev` in `frontend/` and `.\.venv\Scripts\fastapi.exe dev main.py` in `backend/`. Stop each development server with `Ctrl+C`.
 
-The two development servers currently run independently. Frontend API integration and database setup are not implemented yet.
+The backend currently exposes only the starter route. The frontend HTTP adapter and development proxy are prepared, but the API contract, authentication, scheduling engine, and database still need to be implemented manually in the backend.

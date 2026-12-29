@@ -1,122 +1,414 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useState } from 'react'
+import { api, isDemo } from './services/api'
+import { demoAccounts } from './services/demo'
+import { Avatar, Badge, Button, Dialog, Icon, Notice } from './components/ui'
+import Login from './pages/Login'
+import { SchedulesPage, DayPage } from './pages/Schedules'
+import { EmployeesPage, EmployeeForm } from './pages/Employees'
+import { RequestsPage, RequestForm } from './pages/Requests'
+import { GenerationPage } from './pages/Generation'
+import { SwapsPage, SwapCreatePage, SwapDetailPage } from './pages/Swaps'
+import { SettingsPage } from './pages/Settings'
+import { ExportPage } from './pages/Export'
+import { ProfilePage } from './pages/Profile'
 
-function App() {
-  const [count, setCount] = useState(0)
-
+const adminItems = [
+  ['overview', 'Přehled', 'grid'],
+  ['schedules', 'Rozpisy', 'calendar'],
+  ['employees', 'Zaměstnanci', 'users'],
+  ['requests', 'Požadavky', 'clipboard'],
+  ['generation', 'Generování', 'cpu'],
+  ['swaps', 'Výměny', 'swap'],
+  ['export', 'Export PDF', 'download'],
+  ['settings', 'Nastavení', 'settings'],
+]
+const staffItems = [
+  ['overview', 'Přehled', 'grid'],
+  ['schedules', 'Rozpis směn', 'calendar'],
+  ['requests', 'Moje požadavky', 'clipboard'],
+  ['swaps', 'Výměny', 'swap'],
+  ['export', 'Export PDF', 'download'],
+  ['profile', 'Můj profil', 'users'],
+]
+const parents = {
+  employee: 'employees',
+  request: 'requests',
+  'swap-detail': 'swaps',
+  'swap-create': 'swaps',
+  day: 'schedules',
+}
+function Sidebar({ user, route, navigate, onLogout, busy, compact = false }) {
+  const items = user.role === 'admin' ? adminItems : staffItems
+  const active = parents[route.name] || route.name
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
+    <div className={`flex flex-col ${compact ? '' : 'h-dvh'}`}>
+      <div
+        className={`flex items-center gap-3 ${compact ? 'mb-6' : 'px-7 pt-8 pb-12'}`}
+      >
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand text-white">
+          <Icon name="calendar" className="size-6" />
+        </span>
         <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
+          <p className="text-xl font-semibold tracking-tight">Směny</p>
+          <p className="mt-0.5 text-[11px] text-muted">Plánování personálu</p>
         </div>
+      </div>
+      <nav
+        aria-label="Hlavní navigace"
+        className={`space-y-2 ${compact ? '' : 'px-4'}`}
+      >
+        {items.map(([id, label, icon]) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={active === id ? 'page' : undefined}
+            onClick={() =>
+              navigate(id, id === 'profile' ? { id: user.id } : {})
+            }
+            className={`group flex min-h-12 w-full items-center gap-3.5 rounded-lg px-4 py-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand motion-safe:transition-colors ${active === id ? 'bg-brand-soft font-semibold text-brand' : 'text-muted hover:bg-brand-soft/60 hover:text-brand'}`}
+          >
+            <Icon name={icon} className="size-[19px]" />
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div
+        className={`${compact ? 'mt-8' : 'mx-6 mt-auto mb-6'} flex items-center gap-2 border-t border-line pt-5`}
+      >
+        <button
+          onClick={() => navigate('profile', { id: user.id })}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none hover:text-brand focus-visible:ring-2 focus-visible:ring-brand"
+        >
+          <Avatar name={user.name} />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold">
+              {user.name}
+            </span>
+            <span className="mt-0.5 block text-xs text-muted">
+              {user.role === 'admin' ? 'Vedení' : 'Personál'}
+            </span>
+          </span>
+        </button>
         <button
           type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+          aria-label="Odhlásit se"
+          title="Odhlásit se"
+          disabled={busy}
+          onClick={onLogout}
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted outline-none hover:bg-brand-soft hover:text-brand focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
         >
-          Count is {count}
+          <Icon name="logout" className="size-4" />
         </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      </div>
+    </div>
   )
 }
 
-export default App
+export default function App() {
+  const [user, setUser] = useState(null)
+  const [data, setData] = useState(null)
+  const [route, setRoute] = useState({ name: 'overview', params: {} })
+  const [busy, setBusy] = useState(false)
+  const [loginError, setLoginError] = useState('')
+  const [error, setError] = useState('')
+  const [notification, setNotification] = useState('')
+  const [mobileMenu, setMobileMenu] = useState(false)
+  const [report, setReport] = useState(false)
+  const notify = useCallback((message) => setNotification(message), [])
+  const navigate = useCallback((name, params = {}) => {
+    setRoute({ name, params })
+    setMobileMenu(false)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [])
+  const refresh = useCallback(async () => {
+    try {
+      const workspace = await api.loadWorkspace()
+      setData(workspace)
+      setError('')
+      return workspace
+    } catch (failure) {
+      setError(failure.message)
+      throw failure
+    }
+  }, [])
+  const perform = useCallback(
+    async (method, payload, message) => {
+      setBusy(true)
+      setError('')
+      try {
+        const result = await api[method](payload)
+        await refresh()
+        if (message) notify(message)
+        return { data: result }
+      } catch (failure) {
+        setError(failure.message)
+        return null
+      } finally {
+        setBusy(false)
+      }
+    },
+    [notify, refresh],
+  )
+  async function login(credentials) {
+    setBusy(true)
+    setLoginError('')
+    setError('')
+    try {
+      const account = await api.login(credentials)
+      const workspace = await api.loadWorkspace()
+      setUser(account)
+      setData(workspace)
+      navigate('overview')
+    } catch (failure) {
+      if (user) setError(failure.message)
+      else setLoginError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function logout() {
+    setBusy(true)
+    try {
+      await api.logout()
+      setUser(null)
+      setData(null)
+      setLoginError('')
+      setNotification('')
+      setMobileMenu(false)
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => {
+    if (!notification) return
+    const timer = setTimeout(() => setNotification(''), 5500)
+    return () => clearTimeout(timer)
+  }, [notification])
+  useEffect(() => {
+    document.title = user
+      ? `Směny · ${[...adminItems, ...staffItems].find(([id]) => id === (parents[route.name] || route.name))?.[1] || 'Plánování personálu'}`
+      : 'Směny · Přihlášení'
+  }, [route.name, user])
+  if (!user || !data)
+    return <Login onLogin={login} busy={busy} error={loginError} />
+  const admin = user.role === 'admin'
+  const onProfile = (person) =>
+    navigate('profile', { id: person.id, returnTo: route })
+  const onReport = () => setReport(true)
+  async function onSwap(shift) {
+    const result = await perform('findSwapCandidates', { shiftId: shift.id })
+    if (result) navigate('swap-create', { shift, candidates: result.data })
+  }
+  const common = {
+    data,
+    user,
+    navigate,
+    perform,
+    refresh,
+    busy,
+    notify,
+    onProfile,
+    onReport,
+    onSwap,
+  }
+  let page
+  switch (route.name) {
+    case 'overview':
+      page = <SchedulesPage {...common} overview />
+      break
+    case 'schedules':
+      page = <SchedulesPage {...common} {...route.params} />
+      break
+    case 'day':
+      page = <DayPage {...common} {...route.params} />
+      break
+    case 'employees':
+      page = admin && <EmployeesPage {...common} />
+      break
+    case 'employee':
+      page = admin && <EmployeeForm {...common} {...route.params} />
+      break
+    case 'requests':
+      page = <RequestsPage {...common} />
+      break
+    case 'request':
+      page = <RequestForm {...common} {...route.params} />
+      break
+    case 'generation':
+      page = admin && <GenerationPage {...common} />
+      break
+    case 'swaps':
+      page = <SwapsPage {...common} />
+      break
+    case 'swap-create':
+      page = !admin && <SwapCreatePage {...common} {...route.params} />
+      break
+    case 'swap-detail':
+      page = !admin && <SwapDetailPage {...common} {...route.params} />
+      break
+    case 'settings':
+      page = admin && <SettingsPage {...common} />
+      break
+    case 'export':
+      page = <ExportPage {...common} />
+      break
+    case 'profile':
+      page = <ProfilePage {...common} {...route.params} onLogout={logout} />
+      break
+  }
+  return (
+    <div className="min-h-dvh bg-white font-sans text-ink selection:bg-brand-soft selection:text-brand">
+      <a
+        href="#main-content"
+        className="sr-only fixed top-3 left-3 z-50 rounded-lg bg-brand px-5 py-3 text-white focus:not-sr-only"
+      >
+        Přejít na obsah
+      </a>
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[236px] border-r border-line/60 bg-canvas lg:block print:hidden">
+        <Sidebar
+          user={user}
+          route={route}
+          navigate={navigate}
+          onLogout={logout}
+          busy={busy}
+        />
+      </aside>
+      <div className="lg:pl-[236px] print:pl-0">
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-line/60 px-5 py-2 sm:px-9 print:hidden">
+          <div className="flex items-center gap-3">
+            <button
+              className="rounded-lg p-2 text-muted outline-none hover:bg-canvas focus-visible:ring-2 focus-visible:ring-brand lg:hidden"
+              aria-label="Otevřít navigaci"
+              onClick={() => setMobileMenu(true)}
+            >
+              <Icon name="menu" />
+            </button>
+            {isDemo ? (
+              <span className="flex items-center gap-2 text-xs text-muted">
+                <span className="size-1.5 rounded-full bg-brand" />
+                Ukázková data
+                <span className="hidden text-muted/60 sm:inline">
+                  · leden 2027
+                </span>
+              </span>
+            ) : (
+              <span className="text-xs text-muted">Plánování personálu</span>
+            )}
+          </div>
+          {isDemo ? (
+            <label className="flex items-center gap-2 text-xs text-muted">
+              <Icon name="swap" className="size-3.5" />
+              <span className="hidden sm:inline">Vyzkoušet účet</span>
+              <select
+                aria-label="Přepnout ukázkový účet"
+                value={user.id}
+                disabled={busy}
+                onChange={(e) => {
+                  const account = demoAccounts.find(
+                    (p) => p.id === e.target.value,
+                  )
+                  if (account)
+                    login({ email: account.email, password: 'demo123' })
+                }}
+                className="max-w-36 rounded-md bg-canvas px-2 py-2 text-xs font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 sm:max-w-48"
+              >
+                {!demoAccounts.some((p) => p.id === user.id) && (
+                  <option value={user.id}>{user.name}</option>
+                )}
+                {demoAccounts.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name} ·{' '}
+                    {person.role === 'admin' ? 'vedení' : 'personál'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <Badge tone="blue">{admin ? 'Vedení' : 'Personál'}</Badge>
+          )}
+        </div>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          aria-busy={busy}
+          className="mx-auto max-w-[1536px] px-5 py-7 outline-none sm:px-9 sm:py-9 xl:px-11 print:max-w-none print:p-0"
+        >
+          {error && (
+            <div role="alert" className="mb-6 print:hidden">
+              <Notice tone="red">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>{error}</span>
+                  <button
+                    className="font-semibold underline underline-offset-4"
+                    onClick={() => setError('')}
+                  >
+                    Zavřít
+                  </button>
+                </div>
+              </Notice>
+            </div>
+          )}
+          <div
+            key={`${route.name}-${route.params.id || route.params.date || ''}`}
+            className="motion-safe:transition-[opacity,transform] motion-safe:duration-200 motion-safe:starting:translate-y-1 motion-safe:starting:opacity-0"
+          >
+            {page || (
+              <Notice>Tato obrazovka není dostupná pro tvůj účet.</Notice>
+            )}
+          </div>
+        </main>
+      </div>
+      {mobileMenu && (
+        <Dialog title="Směny · navigace" onClose={() => setMobileMenu(false)}>
+          <Sidebar
+            user={user}
+            route={route}
+            navigate={navigate}
+            onLogout={logout}
+            busy={busy}
+            compact
+          />
+        </Dialog>
+      )}
+      {report && (
+        <Dialog title="Oprava vlastních údajů" onClose={() => setReport(false)}>
+          <p className="text-sm leading-relaxed text-muted">
+            Opravu dovolené, dostupnosti nebo profesních údajů řeší vedení.
+            Předej mu, který údaj je chybný a jak má správně vypadat, způsobem
+            domluveným ve vaší nemocnici.
+          </p>
+          <div className="mt-5">
+            <Notice>
+              Toto okno žádnou zprávu neodesílá. Samostatný systém oznámení není
+              součástí návrhu.
+            </Notice>
+          </div>
+          <Button className="mt-6" onClick={() => setReport(false)}>
+            Rozumím
+          </Button>
+        </Dialog>
+      )}
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        className="fixed right-4 bottom-5 left-4 z-50 flex justify-end pointer-events-none sm:left-auto print:hidden"
+      >
+        {notification && (
+          <div className="pointer-events-auto flex max-w-md items-start gap-3 rounded-xl bg-ink px-5 py-4 text-sm text-white shadow-lg motion-safe:transition motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0">
+            <Icon name="check" className="mt-0.5 size-4 text-emerald-300" />
+            <span className="flex-1 leading-relaxed">{notification}</span>
+            <button
+              aria-label="Zavřít oznámení"
+              onClick={() => setNotification('')}
+              className="rounded p-0.5 text-white/70 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <Icon name="close" className="size-4" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
