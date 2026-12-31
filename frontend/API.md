@@ -4,22 +4,44 @@ This contract is used by `src/services/api.js`. Its routes, schemas, authenticat
 
 ## Current implementation
 
-Login, current-account lookup and logout are implemented. The other routes have
+Login, token refresh, current-account lookup and logout are implemented. The other routes have
 validated inputs, access guards and typed response contracts. Complete
 `backend/services/workspace.py` first: API-mode login also loads the workspace,
 so the UI cannot finish signing in while that service still returns 501.
 
-Sessions are server-side records in `auth_sessions`; the browser receives a
-random opaque token and the database stores only its digest. Login rotates the
-current session; logout revokes it on the server. Sessions expire after 1800
-seconds by default, without automatic extension. Changes to password, email,
-role or account activation invalidate existing sessions on their next use.
+Access and refresh tokens are random opaque values, not JWTs. Only their SHA-256
+digests are stored in `auth_sessions` and `refresh_tokens`. Access tokens expire
+after 300 seconds by default (`ACCESS_TOKEN_TTL_SECONDS`). Refresh tokens share
+an absolute 604800-second/7-day login lifetime (`REFRESH_TOKEN_TTL_SECONDS`):
+refreshing never extends that deadline. Login creates a new token family.
 
-Authentication cookies use HttpOnly, SameSite=Strict, Path=/ and no Domain. HTTPS
-configuration additionally enables Secure and the __Host- prefix. A separate
-readable CSRF cookie supplies X-CSRF-Token for state-changing requests; the
-server binds that token to the authenticated session and also checks the exact
-Origin (or Referer when Origin is absent). The HTTP adapter sends the header.
+POST `/auth/refresh` atomically consumes the current refresh token and issues a
+new access/refresh/CSRF pair, invalidating the previous access token. Spent refresh
+records remain until absolute expiry so replay with the corresponding CSRF token
+revokes the entire family, including its latest access token. Other devices'
+families remain valid. User-row locking and a conditional update serialize token
+rotation; a partial unique index allows one unspent refresh token per family.
+Logout revokes the family, including when its access token has expired. Changes
+to password, email, role or activation revoke all account tokens in the same ORM
+transaction; bulk/raw updates must call `security.revoke_user_sessions` too.
+
+Both authentication cookies use HttpOnly, SameSite=Strict and no Domain. Access
+uses Path=/; refresh uses Path=/api/auth and is not sent to business endpoints.
+HTTPS configuration additionally enables Secure and the __Host- access / __Secure-
+refresh prefixes. A separate readable CSRF cookie supplies X-CSRF-Token for
+state-changing requests, including refresh and logout. The server binds that
+token to the login family and checks the exact Origin (or Referer if absent).
+JavaScript reads only the CSRF cookie; neither authentication token is exposed
+to the frontend or stored in localStorage. Switching from old session cookies
+requires signing in again.
+
+The HTTP adapter retries a protected request once after a successful refresh on
+401, including `/auth/me` during startup. Login/logout/refresh never trigger this
+retry. Concurrent requests share one pending refresh. Web Locks and the changed
+CSRF cookie coordinate rotation across tabs; browsers without Web Locks only
+coordinate within a tab, so simultaneous refresh in multiple tabs may require
+signing in again under the strict replay policy. A failed refresh propagates
+the error rather than repeating the business operation.
 
 The application defaults to secure HTTPS cookies. The supplied loopback-only
 Docker development stack explicitly sets SESSION_COOKIE_SECURE=false. For HTTPS,
@@ -28,10 +50,10 @@ configure forwarded HTTPS information only through trusted reverse proxies.
 HTTP-cookie configuration rejects non-loopback allowed origins. Browser cookies
 reduce theft risks but cannot guarantee protection from every compromise.
 
-The new auth_sessions table is created by the existing initializer:
+The existing initializer creates missing auth_sessions and refresh_tokens tables:
 
 ```powershell
-docker compose up -d --build backend
+docker compose up -d --build backend frontend
 docker compose exec backend python init_db.py
 ```
 
@@ -44,7 +66,7 @@ multiple workers/instances also needs a shared/proxy login rate limit.
 
 Copy `.env.example` to `.env.local`, set `VITE_DATA_SOURCE=api`, and restart Vite after implementing the workspace service. `VITE_API_BASE_URL=/api` uses the Vite development proxy: host development defaults to `http://127.0.0.1:8000`, and Compose sets `API_PROXY_TARGET=http://backend:8000`. Keep the `/api` prefix in FastAPI routes. In production, configure an equivalent reverse proxy or set an explicit API URL.
 
-Requests use JSON and `credentials: include`. A successful login should set an HttpOnly session cookie; the frontend does not persist passwords or tokens. The server must enforce roles, ownership, cutoff dates, validation, and session expiry. For cookie authentication, protect state changes against CSRF (for example, enforce the application's allowed Origin and a suitable SameSite cookie policy). If using a separate API origin, configure explicit allowed frontend origins and credentialed CORS.
+Requests use JSON and `credentials: include`. Successful login/refresh sets HttpOnly access and refresh cookies. The frontend does not persist passwords or authentication tokens. The server must enforce roles, ownership, cutoff dates, validation, and token expiry. Cookie authentication requires the application's trusted Origin and CSRF header. Prefer serving the frontend and API through the same origin; a separate API must remain same-site with this SameSite=Strict policy and use explicit credentialed CORS. The readable CSRF cookie must also be available on the frontend host.
 
 Return `200` with JSON, `201` with the created entity, or `204` with no body. Errors may return `{ "detail": "A user-readable error message" }`; the frontend also handles FastAPI status codes. Network failures are shown and never replaced with demo data.
 
@@ -55,8 +77,9 @@ Paths below are relative to `/api`.
 | Method | Path                           | JSON request                                                | JSON response                            | Access                                           |
 | ------ | ------------------------------ | ----------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ |
 | POST   | `/auth/login`                  | `{ email, password }`                                       | User                                     | Public                                           |
+| POST   | `/auth/refresh`                | None; refresh cookie and CSRF header                        | User; rotated cookies                    | Valid refresh token                              |
 | GET    | `/auth/me`                     | None                                                        | User                                     | Signed in                                        |
-| POST   | `/auth/logout`                 | None                                                        | None                                     | Signed in                                        |
+| POST   | `/auth/logout`                 | None; CSRF header when tokens exist                         | None                                     | Idempotent; also accepts expired access           |
 | GET    | `/workspace`                   | None                                                        | Workspace                                | Signed in, filtered by role                      |
 | POST   | `/employees`                   | Employee fields plus initial `password`                     | Employee                                 | Management                                       |
 | PATCH  | `/employees/{id}`              | Changed employee fields; optional new `password`            | Employee                                 | Management                                       |
@@ -65,6 +88,7 @@ Paths below are relative to `/api`.
 | POST   | `/requests/{id}/decision`      | `{ status: "approved" or "rejected" }`                      | Optional                                 | Management                                       |
 | POST   | `/requests/submit`             | None                                                        | Optional                                 | Staff, own drafts                                |
 | PUT    | `/settings`                    | Settings                                                    | Optional                                 | Management                                       |
+| PUT    | `/planning`                    | `{ month, from?, to? }`                                      | Planning                                 | Management                                       |
 | POST   | `/generation`                  | `{ month, processes, mode, limit, timeout }`                | Job                                      | Management                                       |
 | POST   | `/generation/control`          | `{ action: "pause" or "resume" or "stop" }`                 | Optional                                 | Management                                       |
 | POST   | `/schedules/{id}/publish`      | None                                                        | Optional                                 | Management                                       |
@@ -72,6 +96,27 @@ Paths below are relative to `/api`.
 | GET    | `/shifts/{id}/swap-candidates` | None                                                        | `{ employee: Employee, shift: Shift }[]` | Owner of offered published shift                 |
 | POST   | `/swaps`                       | `{ offeredShiftId, candidates: [{ employeeId, shiftId }] }` | Optional                                 | Owner of offered shift                           |
 | POST   | `/swaps/{id}/respond`          | `{ action: "accept" or "reject" or "cancel" }`              | Optional                                 | Recipient, or sender for cancel                  |
+
+The planning endpoint `PUT /api/planning` accepts `{month, from?, to?}` and
+returns the selected planning period/cutoff before calculation starts. It is
+management-only. Generation also accepts from/to; supply both or neither.
+Without them, the month expands to its actual dates, including leap days.
+Custom periods start in the supplied month and contain at most 366 days.
+Planning and schedule responses can include from/to; calendars list every month
+containing their shifts. Staff changes still need service-side cutoff checks.
+
+Settings accept `coverageProfiles` (empty or all four weekday/weekend x day/night
+objects with total, doctors, nurses, qualification and qualificationCount) and
+`limitRules` (week/period, optional from/to, nullable shift/hour/rest limits).
+Employee inputs and private management responses additionally accept limitRules
+and cooperationRules. Public employee responses expose neither. Cooperation rows
+contain relationType, colleagueIds, shiftType, weekdays, enabled and optional
+from/to. See `backend/planning_schemas.py` for bounds and the service exercises
+for precedence. Explicit 0/False values must be preserved.
+
+Shift assignments may be empty in an edit; the service decides whether current
+staffing permits it. Management sees completed swaps only; finding candidates,
+creating offers and responding are staff-only operations.
 
 After mutations, the frontend reloads `/workspace`. While the generation page is open with a running job, it reloads once per second. Restart stops the current job and submits a new generation configuration; it is not an implicit change to a running job.
 

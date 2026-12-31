@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 @dataclass(frozen=True)
 class ApiConfig:
     cookie_secure: bool = True
-    session_ttl_seconds: int = 1800
+    access_ttl_seconds: int = 300
+    refresh_ttl_seconds: int = 604800
     allowed_origins: tuple[str, ...] = (
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -17,8 +18,12 @@ class ApiConfig:
     )
 
     def __post_init__(self) -> None:
-        if not 60 <= self.session_ttl_seconds <= 86400:
-            raise ValueError("SESSION_TTL_SECONDS must be between 60 and 86400.")
+        if not 60 <= self.access_ttl_seconds <= 3600:
+            raise ValueError("ACCESS_TOKEN_TTL_SECONDS must be between 60 and 3600.")
+        if not self.access_ttl_seconds < self.refresh_ttl_seconds <= 2592000:
+            raise ValueError(
+                "Refresh lifetime must exceed access lifetime and be at most 30 days."
+            )
         if not self.allowed_origins:
             raise ValueError("At least one APP_ALLOWED_ORIGINS entry is required.")
         for origin in self.allowed_origins:
@@ -46,7 +51,16 @@ class ApiConfig:
 
     @property
     def session_cookie(self) -> str:
-        return "__Host-shift_session" if self.cookie_secure else "shift_session"
+        return self.access_cookie
+
+    @property
+    def access_cookie(self) -> str:
+        return "__Host-shift_access" if self.cookie_secure else "shift_access"
+
+    @property
+    def refresh_cookie(self) -> str:
+        # A refresh cookie is sent only to authentication endpoints.
+        return "__Secure-shift_refresh" if self.cookie_secure else "shift_refresh"
 
     @property
     def csrf_cookie(self) -> str:
@@ -65,6 +79,11 @@ def load_config() -> ApiConfig:
     )
     return ApiConfig(
         cookie_secure=secure == "true",
-        session_ttl_seconds=int(os.getenv("SESSION_TTL_SECONDS", "1800")),
+        access_ttl_seconds=int(
+            os.getenv(
+                "ACCESS_TOKEN_TTL_SECONDS", os.getenv("SESSION_TTL_SECONDS", "300")
+            )
+        ),
+        refresh_ttl_seconds=int(os.getenv("REFRESH_TOKEN_TTL_SECONDS", "604800")),
         allowed_origins=origins,
     )

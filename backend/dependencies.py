@@ -20,19 +20,20 @@ def get_config(request: Request) -> ApiConfig:
 
 
 Config = Annotated[ApiConfig, Depends(get_config)]
+CsrfHeader = Annotated[
+    str | None,
+    Header(
+        alias="X-CSRF-Token",
+        description="Required for state-changing requests; read from the CSRF cookie.",
+    ),
+]
 
 
 def get_current_user(
     request: Request,
     db: DbSession,
     config: Config,
-    csrf_token: Annotated[
-        str | None,
-        Header(
-            alias="X-CSRF-Token",
-            description="Required for state-changing requests; read from the CSRF cookie.",
-        ),
-    ] = None,
+    csrf_token: CsrfHeader = None,
 ) -> User:
     return authenticated_user(db, request, config, csrf_token)
 

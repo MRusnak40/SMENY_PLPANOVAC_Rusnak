@@ -291,11 +291,7 @@ class EmployeeRequest(Base):
 
 
 class Settings(Base):
-    """One row stores all 25 fields of the current settings form.
-
-    The form currently selects one coverage profile and one limit scope.
-    Individual employee overrides remain weekly, as labelled in EmployeeForm.
-    """
+    """Base settings; CoverageProfile and LimitRule store advanced configuration."""
 
     __tablename__ = "settings"
 
@@ -395,16 +391,34 @@ class PlanningPeriod(Base):
 
     month: Mapped[date] = mapped_column(primary_key=True)
     cutoff_date: Mapped[date] = mapped_column(nullable=False)
+    from_date: Mapped[date | None] = mapped_column(nullable=True)
+    to_date: Mapped[date | None] = mapped_column(nullable=True)
+    is_selected: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
     __table_args__ = (
         CheckConstraint(
+            "(from_date IS NULL AND to_date IS NULL) OR "
+            "(from_date IS NOT NULL AND to_date IS NOT NULL AND from_date <= to_date "
+            "AND to_date - from_date < 366 AND date_trunc('month', from_date)::date = month)",
+            name="ck_planning_periods_custom_range",
+        ),
+        CheckConstraint(
             "EXTRACT(DAY FROM month) = 1", name="ck_planning_periods_month_start"
         ),
         CheckConstraint(
-            "cutoff_date <= month", name="ck_planning_periods_cutoff_date"
+            "cutoff_date <= COALESCE(from_date, month)",
+            name="ck_planning_periods_cutoff_date",
+        ),
+        Index(
+            "uq_planning_periods_selected",
+            "is_selected",
+            unique=True,
+            postgresql_where=text("is_selected"),
         ),
     )
 
@@ -688,17 +702,198 @@ class SwapCandidate(Base):
 
 
 class AuthSession(Base):
-    """Store only token digests; logout deletes the server-side session."""
+    """Short-lived opaque access tokens; raw values exist only in HttpOnly cookies."""
 
     __tablename__ = "auth_sessions"
 
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False, index=True
+    )
     csrf_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     credential_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
 
     __table_args__ = (
         CheckConstraint("expires_at > created_at", name="ck_auth_sessions_expiry"),
+    )
+
+
+class RefreshToken(Base):
+    """Rotating refresh history, retained until the original family expiry.
+
+    access_token_hash is historical: the referenced access row is removed during
+    rotation, so it intentionally has no FK to auth_sessions.
+    """
+
+    __tablename__ = "refresh_tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    family_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False, index=True
+    )
+    access_token_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False, index=True
+    )
+    csrf_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    credential_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint("expires_at > created_at", name="ck_refresh_tokens_expiry"),
+        CheckConstraint(
+            "used_at IS NULL OR used_at >= created_at",
+            name="ck_refresh_tokens_use_time",
+        ),
+        Index(
+            "uq_refresh_tokens_active_family",
+            "family_id",
+            unique=True,
+            postgresql_where=text("used_at IS NULL"),
+            sqlite_where=text("used_at IS NULL"),
+        ),
+    )
+
+
+class CoverageProfile(Base):
+    """Independent staffing for weekday/weekend and day/night combinations."""
+
+    __tablename__ = "coverage_profiles"
+    day_kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    shift_type: Mapped[str] = mapped_column(String(5), primary_key=True)
+    total: Mapped[int] = mapped_column(nullable=False)
+    doctors: Mapped[int] = mapped_column(nullable=False)
+    nurses: Mapped[int] = mapped_column(nullable=False)
+    qualification_id: Mapped[int | None] = mapped_column(
+        ForeignKey("qualifications.id"), nullable=True
+    )
+    qualification_count: Mapped[int] = mapped_column(nullable=False, server_default="0")
+    __table_args__ = (
+        CheckConstraint(
+            "day_kind IN ('weekdays', 'weekends') AND shift_type IN ('day', 'night')",
+            name="ck_coverage_profiles_kind",
+        ),
+        CheckConstraint(
+            "total BETWEEN 0 AND 100 AND doctors >= 0 AND nurses >= 0 AND doctors + nurses <= total AND qualification_count BETWEEN 0 AND total AND qualification_count + nurses <= total",
+            name="ck_coverage_profiles_counts",
+        ),
+        CheckConstraint(
+            "qualification_id IS NOT NULL OR qualification_count = 0",
+            name="ck_coverage_profiles_qualification",
+        ),
+    )
+
+
+class LimitRule(Base):
+    """Global (employee_id NULL) or individual limits, optionally date bounded."""
+
+    __tablename__ = "limit_rules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("employees.user_id"), nullable=True, index=True
+    )
+    scope: Mapped[str] = mapped_column(String(6), nullable=False)
+    from_date: Mapped[date | None] = mapped_column(nullable=True)
+    to_date: Mapped[date | None] = mapped_column(nullable=True)
+    min_day: Mapped[int | None] = mapped_column(nullable=True)
+    max_day: Mapped[int | None] = mapped_column(nullable=True)
+    min_night: Mapped[int | None] = mapped_column(nullable=True)
+    max_night: Mapped[int | None] = mapped_column(nullable=True)
+    min_total: Mapped[int | None] = mapped_column(nullable=True)
+    max_total: Mapped[int | None] = mapped_column(nullable=True)
+    max_consecutive_days: Mapped[int | None] = mapped_column(nullable=True)
+    max_consecutive_nights: Mapped[int | None] = mapped_column(nullable=True)
+    max_hours: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
+    rest_hours: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
+    rest_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    no_double: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    no_day_after_night: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("scope IN ('week', 'period')", name="ck_limit_rules_scope"),
+        CheckConstraint(
+            "(from_date IS NULL AND to_date IS NULL) OR (from_date IS NOT NULL AND to_date IS NOT NULL AND from_date <= to_date)",
+            name="ck_limit_rules_dates",
+        ),
+        CheckConstraint(
+            "min_day >= 0 AND max_day >= 0 AND min_night >= 0 AND max_night >= 0 AND min_total >= 0 AND max_total >= 0 AND max_hours >= 0",
+            name="ck_limit_rules_nonnegative",
+        ),
+        CheckConstraint(
+            "min_day <= max_day AND min_night <= max_night AND min_total <= max_total",
+            name="ck_limit_rules_ranges",
+        ),
+        CheckConstraint(
+            "COALESCE(min_day, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(max_day, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(min_night, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(max_night, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(min_total, 0) <= CASE WHEN scope = 'week' THEN 14 ELSE 732 END AND COALESCE(max_total, 0) <= CASE WHEN scope = 'week' THEN 14 ELSE 732 END AND COALESCE(max_hours, 0) <= CASE WHEN scope = 'week' THEN 168 ELSE 8784 END",
+            name="ck_limit_rules_scope_bounds",
+        ),
+        CheckConstraint(
+            "max_consecutive_days BETWEEN 1 AND 366 AND max_consecutive_nights BETWEEN 1 AND 366",
+            name="ck_limit_rules_consecutive",
+        ),
+        CheckConstraint(
+            "rest_hours BETWEEN 0 AND 72 AND (rest_enabled IS NOT TRUE OR (rest_hours IS NOT NULL AND rest_hours >= 12))",
+            name="ck_limit_rules_rest",
+        ),
+    )
+
+
+class CooperationRule(Base):
+    """Dated/weekday/shift-scoped blocks, ANY-of groups, or bounded suspensions."""
+
+    __tablename__ = "cooperation_rules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(
+        ForeignKey("employees.user_id"), nullable=False, index=True
+    )
+    relation_type: Mapped[str] = mapped_column(String(8), nullable=False)
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    from_date: Mapped[date | None] = mapped_column(nullable=True)
+    to_date: Mapped[date | None] = mapped_column(nullable=True)
+    shift_type: Mapped[str] = mapped_column(
+        String(5), nullable=False, server_default="both"
+    )
+    # Monday is bit 0; all seven days = 127. No database array is needed.
+    weekdays_mask: Mapped[int] = mapped_column(nullable=False, server_default="127")
+    __table_args__ = (
+        CheckConstraint(
+            "relation_type IN ('blocked', 'required') AND shift_type IN ('day', 'night', 'both')",
+            name="ck_cooperation_rules_kind",
+        ),
+        CheckConstraint(
+            "weekdays_mask BETWEEN 1 AND 127", name="ck_cooperation_rules_weekdays"
+        ),
+        CheckConstraint(
+            "(from_date IS NULL AND to_date IS NULL) OR (from_date IS NOT NULL AND to_date IS NOT NULL AND from_date <= to_date)",
+            name="ck_cooperation_rules_dates",
+        ),
+        CheckConstraint(
+            "enabled OR from_date IS NOT NULL", name="ck_cooperation_rules_suspension"
+        ),
+    )
+
+
+class CooperationMember(Base):
+    __tablename__ = "cooperation_members"
+    rule_id: Mapped[int] = mapped_column(
+        ForeignKey("cooperation_rules.id", ondelete="CASCADE"), primary_key=True
+    )
+    colleague_id: Mapped[int] = mapped_column(
+        ForeignKey("employees.user_id"), primary_key=True
     )

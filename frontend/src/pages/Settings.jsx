@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { LimitRulesEditor } from '../components/PlanningRules'
+import { defaultSettings, staffingProfiles } from '../lib/planning'
 import {
   Button,
   Card,
@@ -12,7 +14,7 @@ import {
 } from '../components/ui'
 
 export function SettingsPage({ data, navigate, perform, busy }) {
-  const [form, setForm] = useState(data.settings)
+  const [form, setForm] = useState(data.settings || defaultSettings)
   const change = (key, value) => setForm((f) => ({ ...f, [key]: value }))
   const number = (key, label, min = 0, max = 168) => (
     <Field label={label} key={key}>
@@ -39,9 +41,14 @@ export function SettingsPage({ data, navigate, perform, busy }) {
         description="Interní pravidla plánování · pouze vedení"
       />
       <form onSubmit={save} className="max-w-5xl space-y-6">
+        {!data.settings && (
+          <Notice>
+            Nastavení ještě není uložené. Vyplň a ulož výchozí pravidla.
+          </Notice>
+        )}
         <div className="grid items-start gap-6 xl:grid-cols-2">
           <Card className="p-6">
-            <SectionTitle>Obsazení směn</SectionTitle>
+            <SectionTitle>Základní obsazení směn</SectionTitle>
             <div className="mb-4 grid grid-cols-[1.3fr_1fr_1fr] gap-3 text-xs text-muted">
               <span>Minimální počet</span>
               <span>Denní směna</span>
@@ -74,15 +81,9 @@ export function SettingsPage({ data, navigate, perform, busy }) {
               </div>
             ))}
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
-              <Field label="Rozsah obsazení">
-                <Select
-                  value={form.coverage}
-                  onChange={(e) => change('coverage', e.target.value)}
-                >
-                  <option value="weekdays">Pracovní dny</option>
-                  <option value="weekends">Víkendy</option>
-                </Select>
-              </Field>
+              <p className="text-sm text-muted">
+                Platí pro všechny dny. Samostatné profily níže mají přednost.
+              </p>
               {number('cutoffDays', 'Uzávěrka (dní před obdobím)', 0, 60)}
             </div>
           </Card>
@@ -147,9 +148,10 @@ export function SettingsPage({ data, navigate, perform, busy }) {
             <SectionTitle>Kvalifikace a výjimky</SectionTitle>
             <Field label="Konkrétní kvalifikace">
               <Select
-                value={form.qualification}
+                value={form.qualification || ''}
                 onChange={(e) => change('qualification', e.target.value)}
               >
+                <option value="">Bez kvalifikačního minima</option>
                 {[
                   ...new Set(data.employees.flatMap((p) => p.qualifications)),
                 ].map((q) => (
@@ -174,9 +176,98 @@ export function SettingsPage({ data, navigate, perform, busy }) {
             </Button>
           </Card>
         </div>
+        <Card className="space-y-5 p-6">
+          <SectionTitle>
+            Samostatné obsazení pracovních dnů a víkendů
+          </SectionTitle>
+          <p className="text-sm text-muted">
+            Bez samostatných profilů platí základní obsazení pro všechny dny.
+          </p>
+          {(form.coverageProfiles || []).map((profile, index) => {
+            const update = (key, value) =>
+              change(
+                'coverageProfiles',
+                form.coverageProfiles.map((p, i) =>
+                  i === index ? { ...p, [key]: value } : p,
+                ),
+              )
+            return (
+              <fieldset
+                key={`${profile.dayKind}-${profile.shiftType}`}
+                className="rounded-lg border border-line p-4"
+              >
+                <legend className="px-2 text-sm font-medium">
+                  {profile.dayKind === 'weekdays'
+                    ? 'Pracovní dny'
+                    : 'Víkendy'}{' '}
+                  · {profile.shiftType === 'day' ? 'denní' : 'noční'}
+                </legend>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {[
+                    ['total', 'Celkem'],
+                    ['doctors', 'Min. lékařů'],
+                    ['nurses', 'Min. sester'],
+                    ['qualificationCount', 'Min. kvalifikovaných lékařů'],
+                  ].map(([key, label]) => (
+                    <Field key={key} label={label}>
+                      <Input
+                        type="number"
+                        required
+                        min="0"
+                        max="100"
+                        value={profile[key]}
+                        onChange={(e) => update(key, Number(e.target.value))}
+                      />
+                    </Field>
+                  ))}
+                  <Field label="Kvalifikace">
+                    <Select
+                      value={profile.qualification || ''}
+                      onChange={(e) =>
+                        update('qualification', e.target.value || null)
+                      }
+                    >
+                      <option value="">Bez kvalifikačního minima</option>
+                      {[
+                        ...new Set(
+                          data.employees.flatMap((p) => p.qualifications),
+                        ),
+                      ].map((q) => (
+                        <option key={q}>{q}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+              </fieldset>
+            )
+          })}
+          <Button
+            variant="secondary"
+            onClick={() =>
+              change(
+                'coverageProfiles',
+                form.coverageProfiles?.length ? [] : staffingProfiles(form),
+              )
+            }
+          >
+            {form.coverageProfiles?.length
+              ? 'Použít základní obsazení'
+              : 'Nastavit samostatné profily'}
+          </Button>
+        </Card>
+        <Card className="p-6">
+          <SectionTitle>
+            Souběžné týdenní a celkové limity, časové výjimky
+          </SectionTitle>
+          <LimitRulesEditor
+            value={form.limitRules || []}
+            onChange={(v) => change('limitRules', v)}
+            individual={false}
+          />
+        </Card>
         <Notice>
-          Globální pravidla platí pro všechny, pokud vedení nezadá individuální
-          výjimku. Denní i noční směna má 12 hodin.
+          Globální pravidla platí pro všechny, pokud vedení nezadá
+          individuální výjimku. Denní i noční směna má 12 hodin.
         </Notice>
         <div className="flex justify-end">
           <Button type="submit" disabled={busy} icon="check">

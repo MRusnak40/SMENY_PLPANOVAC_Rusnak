@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Response
 
 from dependencies import (
-    CurrentUser,
+    StaffUser,
     DbSession,
     ManagerUser,
     RecordId,
@@ -25,6 +25,6 @@ def update_shift(
 
 
 @router.get("/{shift_id}/swap-candidates", response_model=list[SwapCandidateResponse])
-def find_swap_candidates(shift_id: RecordId, user: CurrentUser, db: DbSession):
+def find_swap_candidates(shift_id: RecordId, user: StaffUser, db: DbSession):
     owned_published_shift(db, shift_id, user)
     return service.find_swap_candidates(db, shift_id, user)

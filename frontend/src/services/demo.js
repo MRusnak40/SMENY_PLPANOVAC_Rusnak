@@ -213,6 +213,7 @@ const state = {
     qualificationNight: 1,
   },
   job: null,
+  planning: { month: '2027-02', from: '2027-02-01', to: '2027-02-28', cutoff: '2027-01-25', closed: false },
 }
 let currentUser = null
 const passwords = {}
@@ -323,7 +324,7 @@ export const demoApi = {
             }
           : null,
       referenceDate: '2027-01-13',
-      planning: { month: '2027-02', cutoff: '2027-01-25', closed: false },
+      planning: state.planning,
     })
   },
   async saveEmployee(data) {
@@ -390,6 +391,16 @@ export const demoApi = {
     state.settings = settings
     if (state.job && ['running', 'paused'].includes(state.job.status))
       state.job.stale = true
+  },
+  async selectPlanningPeriod({ month, from, to }) {
+    requireAdmin()
+    const start = from || `${month}-01`
+    const end = to || calendarDays(month).filter((d) => d.current).at(-1).date
+    const cutoff = new Date(`${start}T12:00:00`)
+    cutoff.setDate(cutoff.getDate() - state.settings.cutoffDays)
+    const key = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`
+    state.planning = { month, from: start, to: end, cutoff: key, closed: key <= '2027-01-13' }
+    return structuredClone(state.planning)
   },
   async startGeneration(config) {
     requireAdmin()

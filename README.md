@@ -64,6 +64,28 @@ docker compose down
 
 Named volumes remain available for the next start. `postgres_data` stores the database; `frontend_node_modules` stores frontend dependencies. Source directories are mounted into the application containers for development. Run `docker compose up -d --build` again after changing Dockerfiles or Python dependencies.
 
+## Local launcher and shutdown
+
+Run `powershell -File .\start.ps1` from the project root to build/start containers,
+create missing tables and apply the additive planning-range upgrade. An existing
+`.env` and running Docker Desktop are required. The script does not seed accounts.
+Run `powershell -File .\stop.ps1` to stop the whole Compose application, including
+container child processes. Database and log volumes remain intact.
+
+For an already running stack, explicitly update it with:
+
+```powershell
+docker compose up -d --build backend frontend
+docker compose exec backend python init_db.py
+docker compose exec backend python migrate_db.py
+```
+
+The upgrade adds optional planning dates/selection and relaxes the cutoff check
+for custom ranges; it does not delete data. New installations include these fields
+already. No live database upgrade was performed during this implementation.
+Persistent per-process logs live in the `backend_logs` volume. New worker processes
+must call `logging_config.configure_logging()` before recording their activity.
+
 ## Database
 
 Compose initializes a database named `smeny` with a user named `smeny`. Open its SQL console:
@@ -80,15 +102,15 @@ SELECT current_database(), current_user;
 
 Exit with `\q`. Use the configured `smeny` user; this setup does not create a database role named `postgres`.
 
-The backend receives `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from Compose. `backend/database.py` configures SQLAlchemy with the psycopg driver and provides `get_db`. `backend/models.py` defines 16 tables, including `auth_sessions`. Run `docker compose exec backend python init_db.py` to create missing tables explicitly; this does not migrate existing table definitions or seed accounts. The root route does not query the database.
+The backend receives `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from Compose. `backend/database.py` configures SQLAlchemy with the psycopg driver and provides `get_db`. `backend/models.py` defines 21 tables, including authentication, coverage profiles and dated planning rules. Run `docker compose exec backend python init_db.py` to create missing tables explicitly; this does not migrate existing table definitions or seed accounts. The root route does not query the database.
 
 ## Frontend and API status
 
 The frontend starts in demo mode and does not require the backend. Select an example account on the login screen; all seeded accounts use `demo123`. The account switcher lets you compare management and staff views. Demo changes are in memory and reset on a full page reload. Generation is a visual simulation, not a scheduling algorithm.
 
-The backend exposes the routes in the [API contract](frontend/API.md), including working session login, current-account lookup, and logout. Business endpoints validate inputs and enforce access boundaries, then call functions in `backend/services/`. Those functions deliberately return HTTP 501 until implemented. Start with [the service exercises](backend/services/README.md) and `workspace.get_workspace`, which blocks rendering in API mode while unfinished.
+The backend exposes the routes in the [API contract](frontend/API.md), including working login, rotating access/refresh tokens, current-account lookup, and logout. Business endpoints validate inputs and enforce access boundaries, then call functions in `backend/services/`. Those functions deliberately return HTTP 501 until implemented. Start with [the service exercises](backend/services/README.md) and `workspace.get_workspace`, which blocks rendering in API mode while unfinished.
 
-Compose configures the Vite proxy target as `http://backend:8000`; host development keeps `http://127.0.0.1:8000`. The HTTP adapter sends session cookies and CSRF headers and can restore authentication after reload. API mode still requires implemented services. Vite environment variables are public browser configuration; never put database credentials in them. Local Compose explicitly permits loopback HTTP cookies; HTTPS deployment must set `SESSION_COOKIE_SECURE=true` and the real `APP_ALLOWED_ORIGINS`.
+Compose configures the Vite proxy target as `http://backend:8000`; host development keeps `http://127.0.0.1:8000`. The HTTP adapter sends session cookies and CSRF headers and restores authentication after reload. Access tokens last 5 minutes by default; refresh tokens rotate without extending the original 7-day login deadline. A protected request that receives 401 is refreshed and retried once. API mode still requires implemented services. Vite environment variables are public browser configuration; never put database credentials in them. Local Compose explicitly permits loopback HTTP cookies; HTTPS deployment must set `SESSION_COOKIE_SECURE=true` and the real `APP_ALLOWED_ORIGINS`.
 
 See [frontend setup](frontend/README.md) for demo accounts, source layout, and API mode configuration.
 
@@ -116,6 +138,32 @@ py -3.12 -m venv .venv
 If the Python launcher cannot find Python 3.12, use the actual interpreter path to create the environment. Host-based backend startup requires the `DB_*` environment variables and a reachable PostgreSQL server; the current Compose configuration does not expose PostgreSQL to the host. HTTP-only host development also needs `SESSION_COOKIE_SECURE=false` and loopback allowed origins; the application defaults to secure HTTPS cookies.
 
 Stop the corresponding application container before starting a host process on the same port. Install dependencies during initial setup and after dependency changes. Stop host development servers with `Ctrl+C`.
+
+## Code checks
+
+From the root with backend dependencies installed:
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v
+```
+
+From `frontend`, run `npm test`, `npm run test:ui`, `npm run lint`, and `npm run build`.
+The UI tests reuse Vite and Node's test runner without a new dependency. Backend
+checks cover HTTP roles, CSRF, tokens, schemas, configuration and isolated database
+constraints. Solver acceptance tests explicitly skip while services raise
+`NotImplementedError`; their expected solutions are not claimed as verified.
+Real parallel execution, timeouts, worker recovery and atomic exchanges still
+require implemented services and live PostgreSQL checks.
+
+Five PostgreSQL acceptance tests are opt-in via `TEST_DATABASE_URL` pointing to
+a disposable test database. Each uses its own temporary schema. Without this
+explicit configuration they are skipped; they have not been run against live
+PostgreSQL. Do not use the application database as a test database.
+
+The checked-in `backend/schema.sql` creates a fresh PostgreSQL schema in a
+transaction. Regenerate it with `python init_db.py --sql` inside the configured
+backend environment; export does not connect to a database. Existing installations
+use `init_db.py` and `migrate_db.py`, not the fresh-schema SQL script.
 
 ## VPS deployment
 

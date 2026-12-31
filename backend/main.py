@@ -1,6 +1,8 @@
 """HTTP application; planning/business operations are delegated to services/."""
 
 from urllib.parse import urlsplit
+from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -14,6 +16,7 @@ from routers import (
     auth,
     employees,
     generation,
+    planning,
     requests,
     schedules,
     settings,
@@ -21,11 +24,22 @@ from routers import (
     swaps,
     workspace,
 )
-from security import LoginThrottle, clear_session_cookies
+from security import LoginThrottle
+from logging_config import configure_logging
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    configure_logging()
+    logging.getLogger(__name__).info("Application started")
+    try:
+        yield
+    finally:
+        logging.getLogger(__name__).info("Application stopped")
 
 
 def create_app(config: ApiConfig | None = None) -> FastAPI:
-    app = FastAPI(title="Hospital shift planning API")
+    app = FastAPI(title="Hospital shift planning API", lifespan=lifespan)
     config = config or load_config()
     app.state.config = config
     app.state.login_throttle = LoginThrottle()
@@ -68,8 +82,8 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
             status_code=error.status_code,
             headers=error.headers,
         )
-        if error.status_code == 401:
-            clear_session_cookies(response, config)
+        # A delayed rejection of an old cookie must not delete a newer login.
+        # Only successful login/refresh/logout responses modify authentication cookies.
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -113,6 +127,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
         requests,
         settings,
         generation,
+        planning,
         schedules,
         shifts,
         swaps,

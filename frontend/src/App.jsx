@@ -146,6 +146,11 @@ export default function App() {
         if (message) notify(message)
         return { data: result }
       } catch (failure) {
+        if (failure.status === 401) {
+          setUser(null)
+          setData(null)
+          setLoginError('Přihlášení vypršelo. Přihlas se znovu.')
+        }
         setError(failure.message)
         return null
       } finally {
@@ -175,16 +180,19 @@ export default function App() {
     setBusy(true)
     try {
       await api.logout()
-      setUser(null)
-      setData(null)
-      setLoginError('')
-      setNotification('')
-      setMobileMenu(false)
     } catch (failure) {
-      setError(failure.message)
+      if (failure.status !== 401) {
+        setError(failure.message)
+        return
+      }
     } finally {
       setBusy(false)
     }
+    setUser(null)
+    setData(null)
+    setLoginError('')
+    setNotification('')
+    setMobileMenu(false)
   }
   useEffect(() => {
     if (isDemo) return

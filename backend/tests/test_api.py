@@ -20,10 +20,23 @@ from sqlalchemy.pool import StaticPool
 from config import ApiConfig
 from database import Base, get_db
 from main import create_app
-from models import AuthSession, Employee, EmployeeQualification, Qualification, User
+from models import (
+    AuthSession,
+    Employee,
+    EmployeeQualification,
+    Qualification,
+    RefreshToken,
+    User,
+)
 from schemas import EmployeePatch, GenerationStart, RequestResponse
 from security import hash_password, token_digest
 from services import requests, workspace
+from services import employees, generation, planning, settings as settings_service
+from fixtures import (
+    employee as employee_fixture,
+    settings as settings_fixture,
+    workspace as workspace_fixture,
+)
 
 
 class ApiTests(unittest.TestCase):
@@ -40,6 +53,7 @@ class ApiTests(unittest.TestCase):
         @event.listens_for(self.engine, "connect")
         def sqlite_functions(connection, record):
             connection.create_function("btrim", 1, lambda value: value.strip())
+            connection.execute("PRAGMA foreign_keys = ON")
 
         tables = [
             User.__table__,
@@ -47,6 +61,7 @@ class ApiTests(unittest.TestCase):
             Qualification.__table__,
             EmployeeQualification.__table__,
             AuthSession.__table__,
+            RefreshToken.__table__,
         ]
         Base.metadata.create_all(self.engine, tables=tables)
         self.sessions = sessionmaker(self.engine)
@@ -108,6 +123,7 @@ class ApiTests(unittest.TestCase):
     def test_all_contract_routes_are_registered(self):
         expected = {
             ("post", "/api/auth/login"),
+            ("post", "/api/auth/refresh"),
             ("get", "/api/auth/me"),
             ("post", "/api/auth/logout"),
             ("get", "/api/workspace"),
@@ -118,6 +134,7 @@ class ApiTests(unittest.TestCase):
             ("post", "/api/requests/{request_id}/decision"),
             ("post", "/api/requests/submit"),
             ("put", "/api/settings"),
+            ("put", "/api/planning"),
             ("post", "/api/generation"),
             ("post", "/api/generation/control"),
             ("post", "/api/schedules/{schedule_id}/publish"),
@@ -136,6 +153,215 @@ class ApiTests(unittest.TestCase):
     def test_anonymous_requests_require_authentication(self):
         self.assertEqual(self.client.get("/api/workspace").status_code, 401)
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+
+    def test_staff_is_denied_every_management_write(self):
+        self.login(email="staff@example.com")
+        cases = [
+            (
+                "POST",
+                "/api/employees",
+                {
+                    "name": "Test",
+                    "email": "new@example.com",
+                    "password": "12345678",
+                    "profession": "Doctor",
+                    "professionType": "doctor",
+                },
+            ),
+            ("PATCH", "/api/employees/2", {"active": False}),
+            ("PUT", "/api/settings", settings_fixture()),
+            ("PUT", "/api/planning", {"month": "2027-02"}),
+            (
+                "POST",
+                "/api/generation",
+                {"month": "2027-02", "processes": 2, "mode": "LIMIT", "limit": 1},
+            ),
+            ("POST", "/api/generation/control", {"action": "pause"}),
+            ("POST", "/api/schedules/1/publish", None),
+            ("PATCH", "/api/shifts/1", {"employeeIds": []}),
+            ("POST", "/api/requests/1/decision", {"status": "approved"}),
+        ]
+        for method, path, body in cases:
+            with self.subTest(path=path):
+                result = self.client.request(
+                    method, path, json=body, headers=self.csrf()
+                )
+                self.assertEqual(result.status_code, 403, result.text)
+
+    def test_manager_cannot_execute_staff_swap_actions(self):
+        self.login()
+        for method, path, body in [
+            ("GET", "/api/shifts/1/swap-candidates", None),
+            (
+                "POST",
+                "/api/swaps",
+                {
+                    "offeredShiftId": "1",
+                    "candidates": [{"employeeId": "2", "shiftId": "3"}],
+                },
+            ),
+            ("POST", "/api/swaps/1/respond", {"action": "accept"}),
+            ("POST", "/api/requests/submit", None),
+        ]:
+            with self.subTest(path=path):
+                self.assertEqual(
+                    self.client.request(
+                        method, path, json=body, headers=self.csrf()
+                    ).status_code,
+                    403,
+                )
+
+    def test_manager_employee_write_delegates_and_filters_response(self):
+        self.login()
+        body = {
+            "name": "Test",
+            "email": "new@example.com",
+            "password": "12345678",
+            "profession": "Doctor",
+            "professionType": "doctor",
+        }
+        with patch.object(
+            employees,
+            "create_employee",
+            return_value={**employee_fixture(), "password_hash": "must-not-leak"},
+        ) as operation:
+            response = self.client.post(
+                "/api/employees", json=body, headers=self.csrf()
+            )
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertNotIn("password", response.text)
+        self.assertEqual(
+            operation.call_args.args[1].password.get_secret_value(), "12345678"
+        )
+        self.assertEqual(operation.call_args.args[2].id, 1)
+
+    def test_employee_patch_keeps_new_rules_and_omitted_fields(self):
+        self.login()
+        with patch.object(
+            employees, "update_employee", return_value=employee_fixture()
+        ) as operation:
+            response = self.client.patch(
+                "/api/employees/2",
+                json={"limitRules": [{"scope": "week", "minDay": 2}], "active": False},
+                headers=self.csrf(),
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        change = operation.call_args.args[2]
+        self.assertEqual(change.limit_rules[0].min_day, 2)
+        self.assertNotIn("password", change.model_fields_set)
+
+    def test_settings_and_period_selection_delegate_validated_configuration(self):
+        self.login()
+        with patch.object(settings_service, "save_settings") as save:
+            response = self.client.put(
+                "/api/settings", json=settings_fixture(), headers=self.csrf()
+            )
+        self.assertEqual(response.status_code, 204, response.text)
+        self.assertEqual(save.call_args.args[1].cutoff_days, 7)
+        with patch.object(
+            planning,
+            "select_period",
+            return_value={
+                "month": "2027-02",
+                "from": "2027-02-03",
+                "to": "2027-03-02",
+                "cutoff": "2027-01-27",
+                "closed": False,
+            },
+        ) as select_period:
+            response = self.client.put(
+                "/api/planning",
+                json={"month": "2027-02", "from": "2027-02-03", "to": "2027-03-02"},
+                headers=self.csrf(),
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(
+            select_period.call_args.args[1].to_date.isoformat(), "2027-03-02"
+        )
+
+    def test_generation_modes_reach_service_without_unused_values(self):
+        self.login()
+        for mode, extra in (
+            ("UNLIMITED", {}),
+            ("LIMIT", {"limit": 1}),
+            ("TIMEOUT", {"timeout": 1}),
+        ):
+            with self.subTest(mode=mode):
+                job = dict(
+                    id="1",
+                    month="2027-02",
+                    mode=mode,
+                    processes=2,
+                    status="running",
+                    found=0,
+                    target=extra.get("limit"),
+                    stale=False,
+                    workers=[],
+                )
+                with patch.object(
+                    generation, "start_generation", return_value=job
+                ) as start:
+                    response = self.client.post(
+                        "/api/generation",
+                        json={
+                            "month": "2027-02",
+                            "processes": 2,
+                            "mode": mode,
+                            **extra,
+                        },
+                        headers=self.csrf(),
+                    )
+                self.assertEqual(response.status_code, 201, response.text)
+                self.assertEqual(start.call_args.args[1].mode, mode)
+                self.assertEqual(start.call_args.args[1].processes, 2)
+
+    def test_all_run_controls_delegate_without_implicit_restart(self):
+        self.login()
+        for action in ("pause", "resume", "stop"):
+            with (
+                self.subTest(action=action),
+                patch.object(generation, "control_generation") as control,
+            ):
+                response = self.client.post(
+                    "/api/generation/control",
+                    json={"action": action},
+                    headers=self.csrf(),
+                )
+                self.assertEqual(response.status_code, 204, response.text)
+                self.assertEqual(control.call_args.args[1].action, action)
+
+    def test_manager_workspace_exposes_only_completed_swaps(self):
+        self.login()
+        data = workspace_fixture()
+        data["swaps"] = [
+            dict(
+                id=str(i),
+                senderId="2",
+                recipientIds=["3"],
+                offeredShiftId="1",
+                targetShiftIds=["2"],
+                status=status,
+            )
+            for i, status in enumerate(("pending", "accepted", "rejected"), 1)
+        ]
+        with patch.object(workspace, "get_workspace", return_value=data):
+            response = self.client.get("/api/workspace")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual([s["status"] for s in response.json()["swaps"]], ["accepted"])
+
+    def test_private_advanced_rules_never_reach_staff(self):
+        self.login(email="staff@example.com")
+        data = workspace_fixture()
+        data["employees"][0].update(
+            limitRules=[dict(scope="week", minDay=2)],
+            cooperationRules=[dict(relationType="required", colleagueIds=["3"])],
+        )
+        with patch.object(workspace, "get_workspace", return_value=data):
+            response = self.client.get("/api/workspace")
+        self.assertEqual(response.status_code, 200, response.text)
+        for key in ("email", "limitRules", "cooperationRules", "blockedIds"):
+            self.assertNotIn(key, response.json()["employees"][0])
+        self.assertIsNone(response.json()["settings"])
 
     def test_login_stores_only_digests_and_secure_cookies(self):
         response = self.login()
@@ -175,6 +401,15 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(
                 db.scalar(select(func.count()).select_from(AuthSession)), 0
             )
+
+    def test_bad_relogin_keeps_the_existing_valid_session(self):
+        self.login()
+        response = self.client.post(
+            "/api/auth/login",
+            json={"email": "manager@example.com", "password": "wrong"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
     def test_csrf_origin_and_token_are_required(self):
         self.assertEqual(
@@ -233,6 +468,7 @@ class ApiTests(unittest.TestCase):
             ).status_code,
             401,
         )
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
     def test_expired_session_is_rejected(self):
         self.login()
@@ -241,6 +477,221 @@ class ApiTests(unittest.TestCase):
             stored.created_at = datetime.now(UTC) - timedelta(hours=2)
             stored.expires_at = datetime.now(UTC) - timedelta(hours=1)
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+
+    def expire_access(self):
+        token = self.client.cookies.get(self.config.access_cookie)
+        with self.sessions.begin() as db:
+            record = db.get(AuthSession, token_digest(token))
+            record.created_at = datetime.now(UTC) - timedelta(minutes=10)
+            record.expires_at = datetime.now(UTC) - timedelta(minutes=5)
+
+    def test_refresh_cookie_scope_and_digest_storage(self):
+        response = self.login()
+        refresh = self.client.cookies.get(self.config.refresh_cookie)
+        cookies = response.headers.get_list("set-cookie")
+        cookie = next(
+            v for v in cookies if v.startswith(self.config.refresh_cookie + "=")
+        )
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("Secure", cookie)
+        self.assertIn("SameSite=strict", cookie)
+        self.assertIn("Path=/api/auth", cookie)
+        access_cookie = next(
+            v for v in cookies if v.startswith(self.config.access_cookie + "=")
+        )
+        self.assertIn("Max-Age=300", access_cookie)
+        self.assertNotIn(refresh, response.text)
+        with self.sessions() as db:
+            record = db.get(RefreshToken, token_digest(refresh))
+            self.assertIsNotNone(record)
+            self.assertEqual(
+                record.access_token_hash,
+                token_digest(self.client.cookies.get(self.config.access_cookie)),
+            )
+            self.assertEqual(
+                record.csrf_hash,
+                token_digest(self.client.cookies.get(self.config.csrf_cookie)),
+            )
+            self.assertIsNone(record.used_at)
+            self.assertAlmostEqual(
+                (record.expires_at - record.created_at).total_seconds(), 604800, delta=1
+            )
+
+    def test_refresh_rotates_pair_without_extending_absolute_expiry(self):
+        self.login()
+        old_access = self.client.cookies.get(self.config.access_cookie)
+        old_refresh = self.client.cookies.get(self.config.refresh_cookie)
+        old_csrf = self.client.cookies.get(self.config.csrf_cookie)
+        self.expire_access()
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        result = self.client.post("/api/auth/refresh", headers=self.csrf())
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["id"], "1")
+        self.assertNotEqual(
+            old_access, self.client.cookies.get(self.config.access_cookie)
+        )
+        self.assertNotEqual(
+            old_refresh, self.client.cookies.get(self.config.refresh_cookie)
+        )
+        self.assertNotEqual(old_csrf, self.client.cookies.get(self.config.csrf_cookie))
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                "/api/auth/me",
+                headers={"Cookie": f"{self.config.access_cookie}={old_access}"},
+            ).status_code,
+            401,
+        )
+        with self.sessions() as db:
+            records = list(
+                db.scalars(select(RefreshToken).order_by(RefreshToken.created_at))
+            )
+            self.assertEqual(len(records), 2)
+            self.assertIsNotNone(records[0].used_at)
+            self.assertIsNone(records[1].used_at)
+            self.assertEqual(records[0].family_id, records[1].family_id)
+            self.assertEqual(records[0].expires_at, records[1].expires_at)
+            self.assertEqual(
+                db.scalar(select(func.count()).select_from(AuthSession)), 1
+            )
+        self.assertEqual(
+            self.client.post("/api/auth/refresh", headers=self.csrf()).status_code, 200
+        )
+
+    def test_replayed_refresh_revokes_entire_family_only(self):
+        self.login()
+        old_refresh = self.client.cookies.get(self.config.refresh_cookie)
+        old_csrf = self.client.cookies.get(self.config.csrf_cookie)
+        with TestClient(
+            self.app,
+            base_url="https://testserver",
+            headers={"Origin": "https://testserver"},
+        ) as other:
+            self.login(other)
+            self.assertEqual(
+                self.client.post("/api/auth/refresh", headers=self.csrf()).status_code,
+                200,
+            )
+            replay = self.client.post(
+                "/api/auth/refresh",
+                headers={
+                    "Cookie": f"{self.config.refresh_cookie}={old_refresh}",
+                    "X-CSRF-Token": old_csrf,
+                },
+            )
+            self.assertEqual(replay.status_code, 401)
+            self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+            self.assertEqual(
+                self.client.post("/api/auth/refresh", headers=self.csrf()).status_code,
+                401,
+            )
+            self.assertEqual(other.get("/api/auth/me").status_code, 200)
+
+    def test_refresh_requires_valid_csrf_and_origin(self):
+        self.login()
+        original = self.client.cookies.get(self.config.refresh_cookie)
+        for headers in (
+            {},
+            {"X-CSRF-Token": "a" * 43},
+            {**self.csrf(), "Origin": "https://evil.example"},
+        ):
+            self.assertEqual(
+                self.client.post("/api/auth/refresh", headers=headers).status_code, 403
+            )
+        self.assertEqual(original, self.client.cookies.get(self.config.refresh_cookie))
+        self.assertEqual(
+            self.client.post("/api/auth/refresh", headers=self.csrf()).status_code, 200
+        )
+
+    def test_refresh_expiry_revokes_access_too(self):
+        self.login()
+        with self.sessions.begin() as db:
+            stored = db.scalar(select(RefreshToken))
+            stored.created_at = datetime.now(UTC) - timedelta(days=8)
+            stored.expires_at = datetime.now(UTC) - timedelta(days=1)
+        self.assertEqual(
+            self.client.post("/api/auth/refresh", headers=self.csrf()).status_code, 401
+        )
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+        with self.sessions() as db:
+            self.assertEqual(
+                db.scalar(select(func.count()).select_from(AuthSession)), 0
+            )
+            self.assertEqual(
+                db.scalar(select(func.count()).select_from(RefreshToken)), 0
+            )
+
+    def test_logout_works_after_access_expiry_and_is_idempotent(self):
+        self.login()
+        self.expire_access()
+        self.assertEqual(
+            self.client.post("/api/auth/logout", headers=self.csrf()).status_code, 204
+        )
+        self.assertEqual(self.client.post("/api/auth/logout").status_code, 204)
+        self.assertEqual(self.client.post("/api/auth/refresh").status_code, 401)
+        self.assertIsNone(self.client.cookies.get(self.config.refresh_cookie))
+        with self.sessions() as db:
+            self.assertEqual(
+                db.scalar(select(func.count()).select_from(AuthSession)), 0
+            )
+            self.assertEqual(
+                db.scalar(select(func.count()).select_from(RefreshToken)), 0
+            )
+
+    def test_access_and_refresh_tokens_are_not_interchangeable(self):
+        self.login()
+        access = self.client.cookies.get(self.config.access_cookie)
+        refresh = self.client.cookies.get(self.config.refresh_cookie)
+        self.assertEqual(
+            self.client.get(
+                "/api/auth/me",
+                headers={"Cookie": f"{self.config.access_cookie}={refresh}"},
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/auth/refresh",
+                headers={
+                    **self.csrf(),
+                    "Cookie": f"{self.config.refresh_cookie}={access}",
+                },
+            ).status_code,
+            401,
+        )
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+
+    def test_credential_changes_revoke_refresh_history(self):
+        for field, value in (
+            ("email", "changed@example.com"),
+            ("password_hash", "changed-hash"),
+            ("role", "staff"),
+            ("is_active", False),
+        ):
+            with self.subTest(field=field):
+                self.login()
+                self.assertEqual(
+                    self.client.post(
+                        "/api/auth/refresh", headers=self.csrf()
+                    ).status_code,
+                    200,
+                )
+                with self.sessions.begin() as db:
+                    user = db.get(User, 1)
+                    original = getattr(user, field)
+                    setattr(user, field, value)
+                with self.sessions.begin() as db:
+                    setattr(db.get(User, 1), field, original)
+                self.assertEqual(
+                    self.client.post(
+                        "/api/auth/refresh", headers=self.csrf()
+                    ).status_code,
+                    401,
+                )
+                with self.sessions() as db:
+                    self.assertEqual(
+                        db.scalar(select(func.count()).select_from(RefreshToken)), 0
+                    )
 
     def test_credential_change_revokes_session(self):
         self.login()

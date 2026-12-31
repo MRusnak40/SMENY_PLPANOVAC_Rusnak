@@ -9,11 +9,11 @@ success or return demo data.
 
 1. `workspace.get_workspace`: load real data and build `WorkspaceResponse` so the
    frontend can render after login. This is the first blocker for API mode.
-2. `settings.save_settings`: save the singleton settings and qualification FK.
+2. `settings.save_settings`: save base settings, four coverage profiles and global limit rules.
 3. `employees.create_employee` and `update_employee`: accounts, shared IDs,
    qualifications, nullable weekly limits and cooperation links.
 4. `requests`: persistence, cutoff checks, draft submission and approval metadata.
-5. `planning`: one common set of rule checks used by every schedule mutation.
+5. `planning.select_period`: save the chosen range and cutoff; reuse validators for every schedule mutation.
 6. `schedules.publish_schedule` and `shifts.update_shift`: validate then commit.
 7. `shifts.find_swap_candidates` and `swaps`: validate both sides and accept once.
 8. `solver.generate_schedules` and `generation`: solution search and worker control.
@@ -43,7 +43,7 @@ The actor is the authenticated ORM `User`, whose role is `manager` or `staff`.
   An empty/None password keeps the existing hash. New passwords must use
   `security.hash_password`, unwrapping `SecretStr.get_secret_value()` first.
 - ORM changes to a user's password, email, role or activation revoke their
-  sessions in the same transaction. If using bulk/raw SQL for those fields,
+  access tokens and refresh history in the same transaction. If using bulk/raw SQL for those fields,
   also call `security.revoke_user_sessions(db, user_id)` before committing.
 - After merging request changes, validate the full request, normalize irrelevant
   colleague/recurrence fields and preserve distinct `recorded`/`approved` states.
@@ -63,5 +63,54 @@ The actor is the authenticated ORM `User`, whose role is `manager` or `staff`.
 
 - Which pending/recorded requests impose hard constraints during generation?
 - Does editing `cutoffDays` recalculate cutoffs of already-created periods?
-- The current form has one coverage profile and one limit scope. Separate
-  weekday/weekend and week/period profiles require a future UI/API expansion.
+
+
+## Extended configuration contract
+
+- `coverageProfiles` is empty for shared base staffing or contains all four
+  weekday/weekend x day/night profiles. Resolve qualification names to FKs in
+  `CoverageProfile`; qualification minima count qualified doctors.
+- Global `limitRules` replace the legacy single-scope limits when nonempty.
+  Week and period rules apply together. In global rules, null numeric limits
+  are inactive; a scope-only global rule disables numeric limits. Nullable
+  rest/no-double/no-day-after-night flags inherit the base settings.
+- Employee `limitRules` override global values only where non-null, retaining
+  legacy weekly overrides when no advanced rule applies. Bounded rules override
+  undated rules for their interval. Reject conflicting overlapping rules rather
+  than depending on insertion order. Do not lose explicit 0/False values.
+- Store `cooperationRules` in `CooperationRule` + `CooperationMember`, preserving
+  ANY-of required groups. Encode weekday 0..6 as `sum(1 << d for d in weekdays)`.
+  Blocks are symmetric. A bounded `enabled=false` row suspends the matching
+  standing relation during that range; reject self references and conflicts.
+- `planning.select_period` selects one `PlanningPeriod.is_selected` row in an
+  atomic transaction. Its optional from/to range contains at most 366 days and
+  starts in the month key. Never change a range referenced by existing jobs or
+  schedules silently. Workspace must expose this range before generation.
+- Return period from/to in planning and schedule DTOs. Build solver snapshots
+  as documented in `tests/test_solver_acceptance.py`: JSON period, dates,
+  private employee DTOs, settings and request DTOs. The solver yields every
+  (date, shift type) key, including empty shifts, using integer employee IDs.
+- Call `logging_config.configure_logging()` in each worker before logging.
+  Record task start/end, pause/resume, errors and process/thread identity;
+  never log passwords, tokens or raw request bodies. Compose persists these
+  per-process rotating logs in `backend_logs`. The application stop script stops
+  all containers and their child processes; host-only worker lifecycle,
+  graceful pause/resume and crash recovery remain generation-service work.
+
+## Checks
+
+Run `python -m unittest discover -s tests -v` from backend. HTTP tests mock
+business return values only to verify routing and privacy; they do not prove
+planning correctness. The 13 solver acceptance tests skip only while a service
+raises `NotImplementedError`, then exercise real enumeration. After implementing
+services, additionally verify real PostgreSQL transactions, concurrent swap
+acceptance, LIMIT/UNLIMITED/TIMEOUT, physical parallel workers, failure recovery,
+pause/resume/restart and shutdown on the school PC. Those live checks have not
+been performed and are not represented as passing mock tests.
+
+`tests/test_service_transactions.py` additionally prepares five real PostgreSQL
+acceptance scenarios: staff cutoff, management correction, post-cutoff exchange,
+rollback after changed availability, and simultaneous recipients. Set an explicit
+`TEST_DATABASE_URL` for a disposable database to enable them after implementing
+services. They create/drop only randomly named test schemas; production data is
+not a test fixture. With no test URL these cases are explicitly skipped.

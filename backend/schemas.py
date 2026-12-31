@@ -1,10 +1,12 @@
 """Validated API inputs and response shapes matching the React HTTP adapter."""
 
+from calendar import monthrange
 from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
+    AfterValidator,
     ConfigDict,
     EmailStr,
     Field,
@@ -14,8 +16,25 @@ from pydantic import (
     model_validator,
 )
 from pydantic.alias_generators import to_camel
+from planning_schemas import (
+    CooperationRuleInput,
+    CoverageProfileInput,
+    DatedRule,
+    LimitRuleInput,
+)
 
-Identifier = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,9}$")]
+
+def valid_identifier(value: str) -> str:
+    if int(value) > 2147483647:
+        raise ValueError("ID exceeds the database integer range.")
+    return value
+
+
+Identifier = Annotated[
+    str,
+    StringConstraints(pattern=r"^[1-9][0-9]{0,9}$"),
+    AfterValidator(valid_identifier),
+]
 Month = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
 ProfessionType = Literal["doctor", "nurse"]
 RequestType = Literal[
@@ -73,6 +92,8 @@ class EmployeeResponse(PublicEmployeeResponse):
     min_shifts: int | None = None
     max_shifts: int | None = None
     max_hours: float | None = None
+    limit_rules: list[LimitRuleInput] = Field(default_factory=list)
+    cooperation_rules: list[CooperationRuleInput] = Field(default_factory=list)
 
 
 class EmployeeCreate(ApiModel):
@@ -89,6 +110,10 @@ class EmployeeCreate(ApiModel):
     min_shifts: int | None = Field(default=None, ge=0, le=7)
     max_shifts: int | None = Field(default=None, ge=0, le=7)
     max_hours: float | None = Field(default=None, ge=0, le=168, allow_inf_nan=False)
+    limit_rules: list[LimitRuleInput] = Field(default_factory=list, max_length=200)
+    cooperation_rules: list[CooperationRuleInput] = Field(
+        default_factory=list, max_length=200
+    )
 
     @field_validator("name", "profession")
     @classmethod
@@ -134,6 +159,10 @@ class EmployeePatch(ApiModel):
     min_shifts: int | None = Field(default=None, ge=0, le=7)
     max_shifts: int | None = Field(default=None, ge=0, le=7)
     max_hours: float | None = Field(default=None, ge=0, le=168, allow_inf_nan=False)
+    limit_rules: list[LimitRuleInput] | None = Field(default=None, max_length=200)
+    cooperation_rules: list[CooperationRuleInput] | None = Field(
+        default=None, max_length=200
+    )
 
     @field_validator("password", mode="before")
     @classmethod
@@ -282,9 +311,19 @@ class SettingsPayload(ApiModel):
     qualification: str | None = Field(default=None, max_length=150)
     qualification_day: int = Field(ge=0, le=100)
     qualification_night: int = Field(ge=0, le=100)
+    coverage_profiles: list[CoverageProfileInput] = Field(
+        default_factory=list, max_length=4
+    )
+    limit_rules: list[LimitRuleInput] = Field(default_factory=list, max_length=200)
 
     @model_validator(mode="after")
     def valid_settings(self):
+        if self.coverage_profiles:
+            keys = {(p.day_kind, p.shift_type) for p in self.coverage_profiles}
+            if keys != {
+                (d, s) for d in ("weekdays", "weekends") for s in ("day", "night")
+            }:
+                raise ValueError("Supply all four distinct staffing profiles.")
         if (
             self.min_day > self.max_day
             or self.min_night > self.max_night
@@ -301,7 +340,23 @@ class SettingsPayload(ApiModel):
         return self
 
 
-class GenerationStart(ApiModel):
+class PlanningInput(DatedRule):
+    month: Month
+
+    @model_validator(mode="after")
+    def planning_range(self):
+        start = date.fromisoformat(self.month + "-01")
+        if self.from_date is None:
+            self.from_date = start
+            self.to_date = start.replace(day=monthrange(start.year, start.month)[1])
+        if self.from_date.strftime("%Y-%m") != self.month:
+            raise ValueError("The month must match the period start.")
+        if (self.to_date - self.from_date).days >= 366:
+            raise ValueError("Planning periods may contain at most 366 days.")
+        return self
+
+
+class GenerationStart(PlanningInput):
     month: Month
     processes: int = Field(ge=1, le=32)
     mode: Literal["UNLIMITED", "LIMIT", "TIMEOUT"]
@@ -332,7 +387,7 @@ class GenerationControl(ApiModel):
 
 
 class ShiftUpdate(ApiModel):
-    employee_ids: list[Identifier] = Field(min_length=1, max_length=1000)
+    employee_ids: list[Identifier] = Field(max_length=1000)
 
     @field_validator("employee_ids")
     @classmethod
@@ -380,6 +435,8 @@ class ScheduleResponse(ApiResponse):
     name: str
     status: Literal["draft", "published"]
     shifts: list[ShiftResponse]
+    from_date: date | None = Field(default=None, alias="from")
+    to_date: date | None = Field(default=None, alias="to")
 
 
 class SwapResponse(ApiResponse):
@@ -421,6 +478,8 @@ class PlanningResponse(ApiResponse):
     month: Month
     cutoff: date
     closed: bool
+    from_date: date | None = Field(default=None, alias="from")
+    to_date: date | None = Field(default=None, alias="to")
 
 
 class WorkspaceResponse(ApiResponse):

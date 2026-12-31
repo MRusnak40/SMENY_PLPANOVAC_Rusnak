@@ -17,6 +17,7 @@ import {
 } from '../components/ui'
 import { dateLabel, monthLabel, shiftLabel, shiftTime } from '../lib/dates'
 import { isDemo } from '../services/api'
+import { scheduleMonths, schedulesForMonth, todayInPrague } from '../lib/planning'
 
 export function SchedulesPage({
   data,
@@ -36,7 +37,7 @@ export function SchedulesPage({
   )
   const [chosenId, setChosenId] = useState(initial?.id)
   const [personal, setPersonal] = useState(user.role !== 'admin' && overview)
-  const schedules = data.schedules.filter((s) => s.month === month)
+  const schedules = schedulesForMonth(data.schedules, month)
   const schedule =
     schedules.find((s) => s.id === chosenId) ||
     schedules.find((s) => s.status === 'published') ||
@@ -52,7 +53,7 @@ export function SchedulesPage({
         (s) =>
           s.employeeIds.includes(user.id) &&
           s.date >=
-            (data.referenceDate || new Date().toISOString().slice(0, 10)),
+            (data.referenceDate || todayInPrague()),
       )
       .slice(0, 5) || []
   return (
@@ -85,7 +86,7 @@ export function SchedulesPage({
               {[
                 ...new Set([
                   month,
-                  ...data.schedules.map((s) => s.month),
+                  ...scheduleMonths(data.schedules),
                   data.planning.month,
                 ]),
               ]
@@ -359,7 +360,7 @@ function ShiftEditor({ shift, data, perform, busy, onClose }) {
           <Button variant="secondary" onClick={onClose}>
             Zpět
           </Button>
-          <Button type="submit" disabled={busy || !ids.length}>
+          <Button type="submit" disabled={busy}>
             Uložit obsazení
           </Button>
         </div>

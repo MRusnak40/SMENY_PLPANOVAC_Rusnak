@@ -1,4 +1,5 @@
 import { demoApi } from './demo'
+import { createHttpClient } from './http'
 
 const source = import.meta.env.VITE_DATA_SOURCE || 'demo'
 if (!['demo', 'api'].includes(source))
@@ -6,59 +7,7 @@ if (!['demo', 'api'].includes(source))
 export const isDemo = source === 'demo'
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
-function csrfToken() {
-  for (const name of ['__Host-shift_csrf', 'shift_csrf']) {
-    const cookie = document.cookie
-      .split('; ')
-      .find((entry) => entry.startsWith(`${name}=`))
-    if (cookie) return decodeURIComponent(cookie.slice(name.length + 1))
-  }
-  return null
-}
-
-async function request(path, { method = 'GET', body } = {}) {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 15000)
-  try {
-    const headers =
-      body === undefined
-        ? { Accept: 'application/json' }
-        : { Accept: 'application/json', 'Content-Type': 'application/json' }
-    const csrf = method === 'GET' ? null : csrfToken()
-    if (csrf) headers['X-CSRF-Token'] = csrf
-    const response = await fetch(`${baseUrl}${path}`, {
-      method,
-      credentials: 'include',
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal,
-    })
-    if (!response.ok) {
-      const error = await response.json().catch(() => null)
-      const failure = new Error(
-        typeof error?.detail === 'string'
-          ? error.detail
-          : `Požadavek selhal (HTTP ${response.status}).`,
-      )
-      failure.status = response.status
-      throw failure
-    }
-    return response.status === 204 ? undefined : response.json()
-  } catch (error) {
-    if (error.name === 'AbortError')
-      throw new Error('Server neodpověděl včas. Zkus akci znovu.', {
-        cause: error,
-      })
-    if (error instanceof TypeError)
-      throw new Error(
-        'Backend není dostupný. Zkontroluj jeho adresu a připojení.',
-        { cause: error },
-      )
-    throw error
-  } finally {
-    clearTimeout(timeout)
-  }
-}
+const request = createHttpClient(baseUrl)
 const post = (path, body) => request(path, { method: 'POST', body })
 const httpApi = {
   getCurrentUser: () => request('/auth/me'),
@@ -79,6 +28,7 @@ const httpApi = {
     post(`/requests/${encodeURIComponent(id)}/decision`, { status }),
   submitRequests: () => post('/requests/submit'),
   saveSettings: (body) => request('/settings', { method: 'PUT', body }),
+  selectPlanningPeriod: (body) => request('/planning', { method: 'PUT', body }),
   startGeneration: (body) => post('/generation', body),
   controlGeneration: (body) => post('/generation/control', body),
   publishSchedule: ({ id }) =>

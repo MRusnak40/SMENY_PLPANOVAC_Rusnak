@@ -10,6 +10,10 @@ router = APIRouter(tags=["Workspace"])
 @router.get("/workspace", response_model=WorkspaceResponse)
 def workspace(user: CurrentUser, db: DbSession):
     result = WorkspaceResponse.model_validate(service.get_workspace(db, user))
+    if user.role == "manager":
+        result = result.model_copy(
+            update={"swaps": [s for s in result.swaps if s.status == "accepted"]}
+        )
     if user.role == "staff":
         # Enforce privacy at the HTTP boundary even if a future service overfetches.
         result = result.model_copy(

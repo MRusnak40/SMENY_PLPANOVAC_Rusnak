@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { dateLabel, monthLabel, monthsAround } from '../lib/dates'
 import { isDemo } from '../services/api'
+import { scheduleMonths, schedulesForMonth } from '../lib/planning'
 import {
   Button,
   Card,
@@ -15,13 +16,13 @@ export function ExportPage({ data }) {
   const [month, setMonth] = useState(
     data.schedules[0]?.month || data.planning.month,
   )
-  const schedules = data.schedules.filter((s) => s.month === month)
+  const schedules = schedulesForMonth(data.schedules, month)
   const [selectedId, setSelectedId] = useState('')
   const schedule =
     schedules.find((s) => s.id === selectedId) ||
     schedules.find((s) => s.status === 'published') ||
     schedules[0]
-  const days = [...new Set(schedule?.shifts.map((s) => s.date) || [])]
+  const days = [...new Set(schedule?.shifts.map((s) => s.date) || [])].sort()
   const names = (date, type) =>
     schedule.shifts
       .find((s) => s.date === date && s.type === type)
@@ -52,7 +53,7 @@ export function ExportPage({ data }) {
               {[
                 ...new Set([
                   ...monthsAround(data.planning.month),
-                  ...data.schedules.map((s) => s.month),
+                  ...scheduleMonths(data.schedules),
                 ]),
               ]
                 .sort()

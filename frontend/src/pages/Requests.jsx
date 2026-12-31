@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { dateLabel, monthLabel, monthsAround } from '../lib/dates'
+import { overlapsMonth } from '../lib/planning'
 import {
   Badge,
   Button,
@@ -31,7 +32,7 @@ export function RequestsPage({
   const [month, setMonth] = useState(data.planning.month)
   const base = data.requests.filter(
     (r) =>
-      r.from.slice(0, 7) === month &&
+      overlapsMonth(r.from, r.to, month) &&
       (employee === 'all' || r.employeeId === employee),
   )
   const filtered = base.filter(
@@ -52,15 +53,15 @@ export function RequestsPage({
             : 'Moje dostupnost, dovolená a preference'
         }
       >
-        {!admin && (
+        {
           <Button
             icon="plus"
-            disabled={closed}
+            disabled={!admin && closed}
             onClick={() => navigate('request', { id: 'new' })}
           >
             Nový požadavek
           </Button>
-        )}
+        }
       </PageHeader>
       <div className="mb-6 flex flex-wrap items-end gap-5">
         <Field label="Plánované období" className="w-48">
@@ -226,7 +227,9 @@ export function RequestsPage({
       {!admin && (
         <div className="mt-6 flex flex-wrap gap-3">
           <Button
-            disabled={busy || closed || !base.some((r) => r.status === 'draft')}
+            disabled={
+              busy || closed || !base.some((r) => r.status === 'draft')
+            }
             onClick={() =>
               perform(
                 'submitRequests',
@@ -260,14 +263,15 @@ export function RequestForm({
   const [form, setForm] = useState(
     original || {
       type: 'Dovolená',
-      from: `${data.planning.month}-01`,
-      to: `${data.planning.month}-01`,
+      from: data.planning.from || `${data.planning.month}-01`,
+      to: data.planning.from || `${data.planning.month}-01`,
       shiftType: 'both',
       recurring: false,
       recurringDays: [],
       colleagueId: data.employees.find((p) => p.id !== user.id)?.id || '',
       status: 'draft',
-      employeeId: user.id,
+      employeeId:
+        user.role === 'admin' ? data.employees[0]?.id || '' : user.id,
     },
   )
   const change = (key, value) => setForm((f) => ({ ...f, [key]: value }))
@@ -298,6 +302,27 @@ export function RequestForm({
             {original ? 'Údaje požadavku' : 'Dostupnost a preference'}
           </SectionTitle>
           <fieldset disabled={closed} className="space-y-5">
+            {admin && (
+              <Field label="Zaměstnanec">
+                <Select
+                  required
+                  disabled={Boolean(original)}
+                  value={form.employeeId}
+                  onChange={(e) => {
+                    change('employeeId', e.target.value)
+                    if (form.colleagueId === e.target.value)
+                      change('colleagueId', '')
+                  }}
+                >
+                  <option value="">Vyber zaměstnance</option>
+                  {data.employees.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
             <Field label="Typ požadavku">
               <Select
                 value={form.type}
@@ -320,7 +345,12 @@ export function RequestForm({
                 <Input
                   type="date"
                   required
-                  min={!admin ? `${data.planning.month}-01` : undefined}
+                  min={
+                    !admin
+                      ? data.planning.from || `${data.planning.month}-01`
+                      : undefined
+                  }
+                  max={!admin ? data.planning.to || undefined : undefined}
                   value={form.from}
                   onChange={(e) => {
                     change('from', e.target.value)
@@ -333,6 +363,7 @@ export function RequestForm({
                   type="date"
                   required
                   min={form.from}
+                  max={!admin ? data.planning.to || undefined : undefined}
                   value={form.to}
                   onChange={(e) => change('to', e.target.value)}
                 />
@@ -341,7 +372,11 @@ export function RequestForm({
             {form.type === 'Preferovaná spolupráce' ? (
               <Field label="Preferovaný kolega">
                 <Select
-                  value={form.colleagueId || ''}
+                  value={
+                    form.colleagueId === form.employeeId
+                      ? ''
+                      : form.colleagueId || ''
+                  }
                   required
                   onChange={(e) => change('colleagueId', e.target.value)}
                 >
@@ -425,7 +460,11 @@ export function RequestForm({
             Zpět
           </Button>
           <Button type="submit" disabled={busy || closed} icon="check">
-            {busy ? 'Ukládání…' : admin ? 'Uložit opravu' : 'Uložit požadavek'}
+            {busy
+              ? 'Ukládání…'
+              : admin
+                ? 'Uložit opravu'
+                : 'Uložit požadavek'}
           </Button>
         </div>
       </form>

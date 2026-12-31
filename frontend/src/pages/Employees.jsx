@@ -1,4 +1,9 @@
 import { useState } from 'react'
+import { isDemo } from '../services/api'
+import {
+  CooperationEditor,
+  LimitRulesEditor,
+} from '../components/PlanningRules'
 import {
   Avatar,
   Badge,
@@ -21,13 +26,18 @@ export function EmployeesPage({ data, navigate }) {
   const [profession, setProfession] = useState('all')
   const employees = data.employees.filter(
     (p) =>
-      p.name.toLocaleLowerCase('cs').includes(search.toLocaleLowerCase('cs')) &&
+      p.name
+        .toLocaleLowerCase('cs')
+        .includes(search.toLocaleLowerCase('cs')) &&
       (profession === 'all' || p.professionType === profession),
   )
   return (
     <>
       <PageHeader title="Zaměstnanci" description="Správa účtů a personálu">
-        <Button icon="plus" onClick={() => navigate('employee', { id: 'new' })}>
+        <Button
+          icon="plus"
+          onClick={() => navigate('employee', { id: 'new' })}
+        >
           Přidat zaměstnance
         </Button>
       </PageHeader>
@@ -160,7 +170,9 @@ export function EmployeeForm({ data, id, navigate, perform, busy }) {
       },
       original
         ? 'Změny zaměstnance byly uloženy.'
-        : 'Ukázkový účet byl vytvořen.',
+        : isDemo
+          ? 'Ukázkový účet byl vytvořen.'
+          : 'Účet byl vytvořen.',
     )
     if (result) navigate('employees')
   }
@@ -193,7 +205,7 @@ export function EmployeeForm({ data, id, navigate, perform, busy }) {
             <Field label="Jméno a příjmení">
               <Input
                 required
-                maxLength={100}
+                maxLength={150}
                 value={form.name}
                 onChange={(e) => change('name', e.target.value)}
                 autoComplete="name"
@@ -221,7 +233,7 @@ export function EmployeeForm({ data, id, navigate, perform, busy }) {
               <Input
                 type="password"
                 required={!original}
-                minLength={6}
+                minLength={8}
                 value={form.password}
                 onChange={(e) => change('password', e.target.value)}
                 autoComplete="new-password"
@@ -321,10 +333,23 @@ export function EmployeeForm({ data, id, navigate, perform, busy }) {
           </div>
           <div className="mt-5">
             <Notice>
-              Prázdné individuální limity přebírají globální nastavení. Personál
-              tato pravidla nevidí.
+              Prázdné individuální limity přebírají globální nastavení.
+              Personál tato pravidla nevidí.
             </Notice>
           </div>
+        </Card>
+        <Card className="space-y-6 p-6">
+          <SectionTitle>Týdenní, celkové a časové výjimky</SectionTitle>
+          <LimitRulesEditor
+            value={form.limitRules || []}
+            onChange={(v) => change('limitRules', v)}
+          />
+          <SectionTitle>Časová pravidla spolupráce</SectionTitle>
+          <CooperationEditor
+            value={form.cooperationRules || []}
+            onChange={(v) => change('cooperationRules', v)}
+            employees={data.employees.filter((p) => p.id !== id)}
+          />
         </Card>
         <div className="flex justify-between gap-4">
           <Button variant="secondary" onClick={() => navigate('employees')}>

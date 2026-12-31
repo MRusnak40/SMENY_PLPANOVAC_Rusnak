@@ -1,6 +1,19 @@
 """Shared planning rules: reuse these for generation, publication, edits and swaps."""
 
 from sqlalchemy.orm import Session
+from models import User
+from schemas import PlanningInput, PlanningResponse
+
+
+def select_period(db: Session, data: PlanningInput, actor: User) -> PlanningResponse:
+    """Upsert the chosen period/range and cutoff from current settings, then commit.
+
+    Use month as the period key; from/to may span up to 366 days. Do not silently
+    replace a period used by existing schedules/jobs with a different range.
+    Clear other is_selected flags and select this row in the same transaction.
+    Workspace must return the selected period even before generation starts.
+    """
+    raise NotImplementedError("services.planning.select_period")
 
 
 def validate_schedule(db: Session, schedule_id: int) -> None:

@@ -1,12 +1,10 @@
 from fastapi import APIRouter, Request, Response
-from sqlalchemy import delete
-
-from dependencies import Config, CurrentUser, DbSession
-from models import AuthSession
+from dependencies import Config, CsrfHeader, CurrentUser, DbSession
 from schemas import LoginRequest, UserResponse
 from security import (
     authenticate_user,
-    clear_session_cookies,
+    end_session,
+    refresh_session,
     start_session,
     user_response,
 )
@@ -39,12 +37,21 @@ def current_account(user: CurrentUser, db: DbSession):
     return user_response(db, user)
 
 
+@router.post("/refresh", response_model=UserResponse)
+def refresh(
+    request: Request,
+    response: Response,
+    db: DbSession,
+    config: Config,
+    csrf_token: CsrfHeader = None,
+):
+    return refresh_session(db, request, response, config, csrf_token)
+
+
 @router.post("/logout", status_code=204)
-def logout(request: Request, user: CurrentUser, db: DbSession, config: Config):
-    db.execute(
-        delete(AuthSession).where(AuthSession.token_hash == request.state.session_hash)
-    )
-    db.commit()
+def logout(
+    request: Request, db: DbSession, config: Config, csrf_token: CsrfHeader = None
+):
     response = Response(status_code=204)
-    clear_session_cookies(response, config)
+    end_session(db, request, response, config, csrf_token)
     return response

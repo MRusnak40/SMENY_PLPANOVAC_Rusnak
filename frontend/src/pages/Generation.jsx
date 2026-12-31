@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { monthLabel, monthsAround } from '../lib/dates'
+import { monthLabel } from '../lib/dates'
 import { isDemo } from '../services/api'
 import {
   Badge,
@@ -11,7 +11,6 @@ import {
   Notice,
   PageHeader,
   SectionTitle,
-  Select,
   Table,
 } from '../components/ui'
 
@@ -22,6 +21,8 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
     mode: 'LIMIT',
     limit: 3,
     timeout: 10,
+    from: data.planning.from || '',
+    to: data.planning.to || '',
   })
   const [tab, setTab] = useState(data.job ? 'run' : 'setup')
   const [selected, setSelected] = useState('')
@@ -47,7 +48,7 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
     if (
       await perform(
         'startGeneration',
-        config,
+        { ...config, from: config.from || null, to: config.to || null },
         isDemo ? 'Ukázka generování spuštěna.' : 'Výpočet spuštěn.',
       )
     )
@@ -80,8 +81,8 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
       {isDemo && (
         <div className="mb-6">
           <Notice>
-            Ukázka průběhu používá předem připravené rozpisy. Skutečný paralelní
-            výpočet a ověření pravidel doplní backend.
+            Ukázka průběhu používá předem připravené rozpisy. Skutečný
+            paralelní výpočet a ověření pravidel doplní backend.
           </Notice>
         </div>
       )}
@@ -106,17 +107,20 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
           <Card className="p-6">
             <SectionTitle>Parametry výpočtu</SectionTitle>
             <div className="grid gap-5 sm:grid-cols-2">
-              <Field label="Plánované období">
-                <Select
+              <Field label="Plánovaný měsíc">
+                <Input
+                  type="month"
+                  required
                   value={config.month}
-                  onChange={(e) => change('month', e.target.value)}
-                >
-                  {monthsAround(data.planning.month).map((m) => (
-                    <option key={m} value={m}>
-                      {monthLabel(m)}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={(e) =>
+                    setConfig((c) => ({
+                      ...c,
+                      month: e.target.value,
+                      from: '',
+                      to: '',
+                    }))
+                  }
+                />
               </Field>
               <Field label="Počet procesů">
                 <Input
@@ -125,10 +129,50 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
                   min="1"
                   max="32"
                   value={config.processes}
-                  onChange={(e) => change('processes', Number(e.target.value))}
+                  onChange={(e) =>
+                    change('processes', Number(e.target.value))
+                  }
                 />
               </Field>
             </div>
+            <div className="mt-5 grid gap-5 sm:grid-cols-2">
+              <Field label="Vlastní období od (nepovinné)">
+                <Input
+                  type="date"
+                  value={config.from}
+                  required={Boolean(config.from || config.to)}
+                  min={`${config.month}-01`}
+                  onChange={(e) => change('from', e.target.value)}
+                />
+              </Field>
+              <Field label="Vlastní období do (nepovinné)">
+                <Input
+                  type="date"
+                  value={config.to}
+                  required={Boolean(config.from || config.to)}
+                  min={config.from || `${config.month}-01`}
+                  onChange={(e) => change('to', e.target.value)}
+                />
+              </Field>
+            </div>
+            <Button
+              className="mt-5"
+              variant="secondary"
+              disabled={busy || active}
+              onClick={() =>
+                perform(
+                  'selectPlanningPeriod',
+                  {
+                    month: config.month,
+                    from: config.from || null,
+                    to: config.to || null,
+                  },
+                  'Plánované období a uzávěrka byly uloženy.',
+                )
+              }
+            >
+              Nastavit období pro požadavky personálu
+            </Button>
             <fieldset className="mt-7">
               <legend className="mb-3 text-sm font-medium">
                 Režim výpočtu
@@ -194,8 +238,8 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
             )}
           </Card>
           <p className="text-sm text-muted">
-            Před výpočtem se ověří vstupní data. Změny konfigurace se použijí až
-            při novém spuštění.
+            Před výpočtem se ověří vstupní data. Změny konfigurace se použijí
+            až při novém spuštění.
           </p>
           {active && (
             <Notice tone="amber">
