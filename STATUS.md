@@ -4,6 +4,8 @@
 
 - Frontend demo implemented.
 - Database models completed.
+- ER diagram updated.
+- UML diagrams created.
 - API routers implemented.
 - Session authentication implemented.
 - Token refresh implemented.
