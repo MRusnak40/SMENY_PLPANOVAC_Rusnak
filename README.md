@@ -1,17 +1,97 @@
 # Hospital shift planning
 
-The project contains an interactive React/Vite frontend styled with Tailwind CSS and a minimal FastAPI backend. Project specifications and the source wireframe are in `DESCRIPTION/`.
+The project contains an interactive React/Vite frontend styled with Tailwind CSS, a minimal FastAPI backend, and PostgreSQL 17. Docker Compose runs them as three separate services. Project specifications and the source wireframe are in `DESCRIPTION/`.
 
-## Prerequisites
+## Project structure
 
-- Node.js 22.12 or newer and npm, compatible with the installed Vite version.
-- Python 3.12, matching the existing development environment.
+```text
+docker-compose.yml    Service configuration, networking, and persistent volumes
+frontend/
+  dockerfile          Node.js 22 image running the Vite development server
+  src/                React screens, components, and demo/API adapters
+  API.md              Proposed backend API contract
+backend/
+  dockerfile          Python 3.12 image running Uvicorn with reload
+  main.py             FastAPI application with GET /
+  database.py         SQLAlchemy engine, session factory, and model base
+  requirements.txt    FastAPI, SQLAlchemy, and psycopg dependencies
+DESCRIPTION/          Project specifications and source wireframe
+```
 
-## Frontend
+## Run with Docker Compose
 
-Dependencies are declared in `frontend/package.json`; `frontend/package-lock.json` records the resolved versions. Keep both files in Git.
+Install and start Docker Desktop with Linux containers on Windows, or use Docker Engine with the Compose plugin on Linux. Host installations of Python, Node.js, and PostgreSQL are not required for this workflow.
 
-From the project root in PowerShell:
+Run all Compose commands from the project root. Before the first start, create a `.env` file next to `docker-compose.yml` and set your own database password:
+
+```dotenv
+POSTGRES_PASSWORD=replace_with_your_own_password
+```
+
+Keep an existing password when the database has already been initialized. The `.env` file is ignored by Git; do not commit it. Changing this variable does not change the password stored in an existing PostgreSQL data volume.
+
+Build and start all three services in the background:
+
+```powershell
+docker compose up -d --build
+docker compose ps
+```
+
+| Service | Purpose | Address |
+| --- | --- | --- |
+| `frontend` | React/Vite development server | http://localhost:5173 |
+| `backend` | FastAPI | http://localhost:8000 |
+| `db` | PostgreSQL 17 | `db:5432` inside the Compose network |
+
+Interactive API documentation is at http://localhost:8000/docs. The backend waits for the database health check to pass before starting. Frontend and backend ports are bound to `127.0.0.1`; the database port is not published to the host.
+
+View service logs:
+
+```powershell
+docker compose logs -f
+```
+
+Stop and remove the containers and their network:
+
+```powershell
+docker compose down
+```
+
+Named volumes remain available for the next start. `postgres_data` stores the database; `frontend_node_modules` stores frontend dependencies. Source directories are mounted into the application containers for development. Run `docker compose up -d --build` again after changing Dockerfiles or Python dependencies.
+
+## Database
+
+Compose initializes a database named `smeny` with a user named `smeny`. Open its SQL console:
+
+```powershell
+docker compose exec db psql -U smeny -d smeny
+```
+
+Check the current database and user:
+
+```sql
+SELECT current_database(), current_user;
+```
+
+Exit with `\q`. Use the configured `smeny` user; this setup does not create a database role named `postgres`.
+
+The backend receives `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from Compose. `backend/database.py` uses them to configure SQLAlchemy with the psycopg driver. It defines `engine`, `SessionLocal`, and `Base`; application models, migrations, and database-backed endpoints are not implemented yet. The starter route does not query the database.
+
+## Frontend and API status
+
+The frontend starts in demo mode and does not require the backend. Select an example account on the login screen; all seeded accounts use `demo123`. The account switcher lets you compare management and staff views. Demo changes are in memory and reset on a full page reload. Generation is a visual simulation, not a scheduling algorithm.
+
+The backend currently exposes only `GET /`, returning `{"message": "Backend funguje"}`. Authentication, the scheduling engine, and the endpoints in the [proposed API contract](frontend/API.md) still need to be implemented.
+
+The frontend HTTP adapter is prepared, but the current Vite proxy targets `http://127.0.0.1:8000`. Inside the frontend container that address refers to the frontend container itself. Before enabling API mode in Docker, change the proxy target in `frontend/vite.config.js` to `http://backend:8000` and implement the required endpoints. Vite environment variables are public browser configuration; never put database credentials in them.
+
+See [frontend setup](frontend/README.md) for demo accounts, source layout, and API mode configuration.
+
+## Run without application containers
+
+For host-based frontend development, use Node.js 22.12 or newer and npm. Dependencies and their resolved versions are recorded in `frontend/package.json` and `frontend/package-lock.json`.
+
+From the project root, in a separate terminal:
 
 ```powershell
 cd frontend
@@ -19,17 +99,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite, usually `http://localhost:5173`.
-
-The frontend starts in demo mode and does not require the backend. Select an example account on the login screen; all seeded accounts use `demo123`. The account switcher lets you compare management and staff views. Demo changes are in memory and reset on a full page reload. Generation is a visual simulation, not a scheduling algorithm.
-
-See [frontend setup](frontend/README.md) and the [proposed backend API contract](frontend/API.md) for integration.
-
-## Backend
-
-`backend/requirements.txt` declares FastAPI with its standard server and CLI dependencies. The FastAPI version matches the existing local installation.
-
-Open a second PowerShell terminal at the project root:
+For the backend, use Python 3.12:
 
 ```powershell
 cd backend
@@ -38,14 +108,10 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\fastapi.exe dev main.py
 ```
 
-If the Python launcher cannot find Python 3.12, replace the environment creation command with the actual interpreter path. On the current development machine:
+If the Python launcher cannot find Python 3.12, use the actual interpreter path to create the environment. The starter route works without importing `database.py`. Host-based database access requires the `DB_*` environment variables and a reachable PostgreSQL server; the current Compose configuration does not expose PostgreSQL to the host.
 
-```powershell
-& "C:\Users\matya\AppData\Local\Programs\Python\Python312\python.exe" -m venv .venv
-```
+Stop the corresponding application container before starting a host process on the same port. Install dependencies during initial setup and after dependency changes. Stop host development servers with `Ctrl+C`.
 
-The backend is available at `http://127.0.0.1:8000`; interactive API documentation is at `http://127.0.0.1:8000/docs`.
+## VPS deployment
 
-Install dependencies during initial setup and after dependency changes. On subsequent runs, use `npm run dev` in `frontend/` and `.\.venv\Scripts\fastapi.exe dev main.py` in `backend/`. Stop each development server with `Ctrl+C`.
-
-The backend currently exposes only the starter route. The frontend HTTP adapter and development proxy are prepared, but the API contract, authentication, scheduling engine, and database still need to be implemented manually in the backend.
+The current Dockerfiles and Compose configuration are for development: Vite runs with `npm run dev`, Uvicorn uses `--reload`, and source directories are bind-mounted. Production deployment still requires a frontend build served by a web server such as Nginx, backend execution without reload, and public routing with HTTPS. Keep PostgreSQL on the internal network and configure database backups for the VPS.
