@@ -23,6 +23,10 @@ services:
       DB_NAME: smeny
       DB_USER: smeny
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Nastav heslo v .env}
+      # This Compose stack is loopback-only HTTP development; use true with HTTPS.
+      SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
+      SESSION_TTL_SECONDS: "${SESSION_TTL_SECONDS:-1800}"
+      APP_ALLOWED_ORIGINS: "${APP_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000}"
     volumes:
       - ./backend:/app
     depends_on:
@@ -31,6 +35,8 @@ services:
 
   frontend:
     build: ./frontend
+    environment:
+      API_PROXY_TARGET: http://backend:8000
     ports:
       - "127.0.0.1:5173:5173"
     volumes:

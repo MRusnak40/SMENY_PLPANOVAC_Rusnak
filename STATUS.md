@@ -3,21 +3,21 @@
 ## Completed
 
 - Frontend demo implemented.
-- Database diagram prepared.
-- Users table verified.
-- Backend starter implemented.
 - Database models completed.
+- API routers implemented.
+- Session authentication implemented.
+- CSRF protection implemented.
+- Security tests passing.
 
 ## Current
 
-- Backend implementation ongoing.
+- Implementing business services.
 
 ## Pending
 
-- Database initialization pending.
-- Authentication endpoints pending.
-- Business endpoints pending.
+- Session table initialization.
+- Business services pending.
 - Scheduling engine pending.
-- Frontend integration pending.
+- Live integration unverified.
 - Cutoff recalculation undecided.
 - Request enforcement undecided.

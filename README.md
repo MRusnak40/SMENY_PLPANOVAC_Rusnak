@@ -1,6 +1,6 @@
 # Hospital shift planning
 
-The project contains an interactive React/Vite frontend styled with Tailwind CSS, a minimal FastAPI backend, and PostgreSQL 17. Docker Compose runs them as three separate services. Project specifications and the source wireframe are in `DESCRIPTION/`.
+The project contains an interactive React/Vite frontend styled with Tailwind CSS, a FastAPI HTTP API with SQLAlchemy models and server-side sessions, and PostgreSQL 17. Docker Compose runs them as three separate services. Business operations remain exercises in `backend/services/`. Project specifications and the source wireframe are in `DESCRIPTION/`.
 
 ## Project structure
 
@@ -9,10 +9,15 @@ docker-compose.yml    Service configuration, networking, and persistent volumes
 frontend/
   dockerfile          Node.js 22 image running the Vite development server
   src/                React screens, components, and demo/API adapters
-  API.md              Proposed backend API contract
+  API.md              HTTP contract and implementation status
 backend/
   dockerfile          Python 3.12 image running Uvicorn with reload
-  main.py             FastAPI application with GET /
+  main.py             FastAPI application, router registration, and HTTP guards
+  routers/            Authentication and typed business API endpoints
+  services/           Business-layer exercises; unimplemented functions return 501
+  schemas.py          Validated API inputs and response DTOs
+  security.py         Password hashing, session tokens, cookies, and revocation
+  init_db.py          Explicit creation of missing tables
   database.py         SQLAlchemy engine, session factory, and model base
   requirements.txt    FastAPI, SQLAlchemy, and psycopg dependencies
 DESCRIPTION/          Project specifications and source wireframe
@@ -75,15 +80,15 @@ SELECT current_database(), current_user;
 
 Exit with `\q`. Use the configured `smeny` user; this setup does not create a database role named `postgres`.
 
-The backend receives `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from Compose. `backend/database.py` uses them to configure SQLAlchemy with the psycopg driver. It defines `engine`, `SessionLocal`, and `Base`; application models, migrations, and database-backed endpoints are not implemented yet. The starter route does not query the database.
+The backend receives `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` from Compose. `backend/database.py` configures SQLAlchemy with the psycopg driver and provides `get_db`. `backend/models.py` defines 16 tables, including `auth_sessions`. Run `docker compose exec backend python init_db.py` to create missing tables explicitly; this does not migrate existing table definitions or seed accounts. The root route does not query the database.
 
 ## Frontend and API status
 
 The frontend starts in demo mode and does not require the backend. Select an example account on the login screen; all seeded accounts use `demo123`. The account switcher lets you compare management and staff views. Demo changes are in memory and reset on a full page reload. Generation is a visual simulation, not a scheduling algorithm.
 
-The backend currently exposes only `GET /`, returning `{"message": "Backend funguje"}`. Authentication, the scheduling engine, and the endpoints in the [proposed API contract](frontend/API.md) still need to be implemented.
+The backend exposes the routes in the [API contract](frontend/API.md), including working session login, current-account lookup, and logout. Business endpoints validate inputs and enforce access boundaries, then call functions in `backend/services/`. Those functions deliberately return HTTP 501 until implemented. Start with [the service exercises](backend/services/README.md) and `workspace.get_workspace`, which blocks rendering in API mode while unfinished.
 
-The frontend HTTP adapter is prepared, but the current Vite proxy targets `http://127.0.0.1:8000`. Inside the frontend container that address refers to the frontend container itself. Before enabling API mode in Docker, change the proxy target in `frontend/vite.config.js` to `http://backend:8000` and implement the required endpoints. Vite environment variables are public browser configuration; never put database credentials in them.
+Compose configures the Vite proxy target as `http://backend:8000`; host development keeps `http://127.0.0.1:8000`. The HTTP adapter sends session cookies and CSRF headers and can restore authentication after reload. API mode still requires implemented services. Vite environment variables are public browser configuration; never put database credentials in them. Local Compose explicitly permits loopback HTTP cookies; HTTPS deployment must set `SESSION_COOKIE_SECURE=true` and the real `APP_ALLOWED_ORIGINS`.
 
 See [frontend setup](frontend/README.md) for demo accounts, source layout, and API mode configuration.
 
@@ -108,7 +113,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\fastapi.exe dev main.py
 ```
 
-If the Python launcher cannot find Python 3.12, use the actual interpreter path to create the environment. The starter route works without importing `database.py`. Host-based database access requires the `DB_*` environment variables and a reachable PostgreSQL server; the current Compose configuration does not expose PostgreSQL to the host.
+If the Python launcher cannot find Python 3.12, use the actual interpreter path to create the environment. Host-based backend startup requires the `DB_*` environment variables and a reachable PostgreSQL server; the current Compose configuration does not expose PostgreSQL to the host. HTTP-only host development also needs `SESSION_COOKIE_SECURE=false` and loopback allowed origins; the application defaults to secure HTTPS cookies.
 
 Stop the corresponding application container before starting a host process on the same port. Install dependencies during initial setup and after dependency changes. Stop host development servers with `Ctrl+C`.
 

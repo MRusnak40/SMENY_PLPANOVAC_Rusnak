@@ -108,7 +108,7 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [data, setData] = useState(null)
   const [route, setRoute] = useState({ name: 'overview', params: {} })
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(!isDemo)
   const [loginError, setLoginError] = useState('')
   const [error, setError] = useState('')
   const [notification, setNotification] = useState('')
@@ -127,6 +127,11 @@ export default function App() {
       setError('')
       return workspace
     } catch (failure) {
+      if (failure.status === 401) {
+        setUser(null)
+        setData(null)
+        setLoginError('Přihlášení vypršelo. Přihlas se znovu.')
+      }
       setError(failure.message)
       throw failure
     }
@@ -181,6 +186,26 @@ export default function App() {
       setBusy(false)
     }
   }
+  useEffect(() => {
+    if (isDemo) return
+    let active = true
+    async function restoreSession() {
+      try {
+        const account = await api.getCurrentUser()
+        const workspace = await api.loadWorkspace()
+        if (active) {
+          setUser(account)
+          setData(workspace)
+        }
+      } catch (failure) {
+        if (active && failure.status !== 401) setLoginError(failure.message)
+      } finally {
+        if (active) setBusy(false)
+      }
+    }
+    restoreSession()
+    return () => { active = false }
+  }, [])
   useEffect(() => {
     if (!notification) return
     const timer = setTimeout(() => setNotification(''), 5500)

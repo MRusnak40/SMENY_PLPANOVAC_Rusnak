@@ -1,8 +1,124 @@
-from fastapi import FastAPI
+"""HTTP application; planning/business operations are delegated to services/."""
 
-app = FastAPI()
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from starlette.exceptions import HTTPException
+
+from config import ApiConfig, load_config
+from routers import (
+    auth,
+    employees,
+    generation,
+    requests,
+    schedules,
+    settings,
+    shifts,
+    swaps,
+    workspace,
+)
+from security import LoginThrottle, clear_session_cookies
 
 
-@app.get("/")
-def root():
-    return {"message": "Backend funguje"}
+def create_app(config: ApiConfig | None = None) -> FastAPI:
+    app = FastAPI(title="Hospital shift planning API")
+    config = config or load_config()
+    app.state.config = config
+    app.state.login_throttle = LoginThrottle()
+
+    @app.middleware("http")
+    async def protect_api(request: Request, call_next):
+        if request.url.path.startswith("/api/"):
+            if config.cookie_secure and request.url.scheme != "https":
+                return JSONResponse({"detail": "API vyžaduje HTTPS."}, status_code=400)
+            if request.method not in {"GET", "HEAD", "OPTIONS"}:
+                origin = request.headers.get("origin")
+                if origin is None:
+                    try:
+                        referrer = urlsplit(request.headers.get("referer", ""))
+                        origin = f"{referrer.scheme}://{referrer.netloc}"
+                    except ValueError:
+                        origin = None
+                if origin not in config.allowed_origins:
+                    return JSONResponse(
+                        {"detail": "Požadavek nemá důvěryhodný původ."}, status_code=403
+                    )
+        response = await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(config.allowed_origins),
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-CSRF-Token"],
+    )
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, error: HTTPException):
+        response = JSONResponse(
+            {"detail": error.detail},
+            status_code=error.status_code,
+            headers=error.headers,
+        )
+        if error.status_code == 401:
+            clear_session_cookies(response, config)
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request: Request, error: RequestValidationError):
+        # Never echo passwords or the raw submitted body in validation errors.
+        errors = [
+            {"field": ".".join(map(str, item["loc"])), "message": item["msg"]}
+            for item in error.errors()
+        ]
+        return JSONResponse(
+            {"detail": "Neplatná vstupní data.", "errors": errors}, status_code=422
+        )
+
+    @app.exception_handler(NotImplementedError)
+    async def service_pending(request: Request, error: NotImplementedError):
+        return JSONResponse(
+            {"detail": f"Chybí implementace služby: {error}"}, status_code=501
+        )
+
+    @app.exception_handler(IntegrityError)
+    async def conflicting_data(request: Request, error: IntegrityError):
+        return JSONResponse(
+            {"detail": "Data jsou v konfliktu s existujícím záznamem."}, status_code=409
+        )
+
+    @app.exception_handler(SQLAlchemyError)
+    async def database_unavailable(request: Request, error: SQLAlchemyError):
+        return JSONResponse(
+            {"detail": "Databáze není dostupná nebo není inicializovaná."},
+            status_code=503,
+        )
+
+    @app.get("/")
+    def root():
+        return {"message": "Backend funguje"}
+
+    for module in (
+        auth,
+        workspace,
+        employees,
+        requests,
+        settings,
+        generation,
+        schedules,
+        shifts,
+        swaps,
+    ):
+        app.include_router(module.router, prefix="/api")
+    return app
+
+
+app = create_app()
