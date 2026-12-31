@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Směny · Živé logy</title>
+    <link rel="stylesheet" href="/logs/assets/style.css" />
+    <script type="module" src="/logs/assets/app.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Živé logy</h1>
+          <p>Backend a výpočetní procesy · přístup pro vedení</p>
+        </div>
+        <a href="/">Zpět</a>
+      </header>
+      <p id="status" role="status">Ověřuji přihlášení…</p>
+      <p id="error" role="alert" hidden></p>
+      <section id="login" hidden>
+        <h2>Přihlášení vedení</h2>
+        <form id="login-form">
+          <label
+            >E-mail
+            <input
+              id="email"
+              type="email"
+              autocomplete="username"
+              maxlength="254"
+              required
+          /></label>
+          <label
+            >Heslo
+            <input
+              id="password"
+              type="password"
+              autocomplete="current-password"
+              maxlength="1024"
+              required
+          /></label>
+          <button type="submit" id="submit">Přihlásit se</button>
+        </form>
+      </section>
+      <section id="viewer" hidden>
+        <div class="toolbar">
+          <label
+            ><input id="scroll" type="checkbox" checked /> Posouvat na nové
+            záznamy</label
+          >
+          <button id="pause" type="button">Pozastavit</button>
+          <button id="logout" type="button">Odhlásit se</button>
+        </div>
+        <pre
+          id="output"
+          tabindex="0"
+          aria-label="Poslední záznamy logů"
+        ></pre>
+        <p>
+          Aktualizace každou sekundu. Zobrazuje se posledních 200 záznamů,
+          včetně posledních rotovaných souborů.
+        </p>
+      </section>
+      <noscript>Pro živý výpis zapni JavaScript.</noscript>
+    </main>
+  </body>
+</html>

@@ -11,6 +11,7 @@
 - Security tests passing.
 - Advanced configuration prepared.
 - Startup scripts prepared.
+- Live logs implemented.
 - Database upgrade prepared.
 - Solver tests prepared.
 

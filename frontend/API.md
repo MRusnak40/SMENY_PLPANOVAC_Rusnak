@@ -80,6 +80,7 @@ Paths below are relative to `/api`.
 | POST   | `/auth/refresh`                | None; refresh cookie and CSRF header                        | User; rotated cookies                    | Valid refresh token                              |
 | GET    | `/auth/me`                     | None                                                        | User                                     | Signed in                                        |
 | POST   | `/auth/logout`                 | None; CSRF header when tokens exist                         | None                                     | Idempotent; also accepts expired access           |
+| GET    | `/logs`                        | Optional `limit` query, 1..500                               | Recent log records and file status       | Management                                       |
 | GET    | `/workspace`                   | None                                                        | Workspace                                | Signed in, filtered by role                      |
 | POST   | `/employees`                   | Employee fields plus initial `password`                     | Employee                                 | Management                                       |
 | PATCH  | `/employees/{id}`              | Changed employee fields; optional new `password`            | Employee                                 | Management                                       |
@@ -224,3 +225,12 @@ Accepting a swap must revalidate current rules and commit the assignment change 
 ## Demo boundary
 
 `src/services/demo.js` contains fictional fixtures and in-memory UI interactions. It does not authenticate real users, validate complete schedules, enforce all constraints, run parallel processes, or persist records. Generation completes with illustrative fixtures, including in UNLIMITED mode. Worker counters in demo mode are illustrative; in API mode they come from the server. PDF export uses the browser print dialog and does not call an export endpoint.
+
+## Live log viewer
+
+The unprefixed `/logs` URL serves a standalone log viewer/login shell, with no
+embedded log data. Its `/api/logs` polling API is management-only and rechecks the
+session on each request. Responses contain `{entries: [{file, text}], files,
+truncated, unavailable}`; file values are basenames, never arbitrary paths.
+The Vite development proxy forwards `/logs` and its assets to the backend.
+Use the real management account even when the main frontend is in demo mode.

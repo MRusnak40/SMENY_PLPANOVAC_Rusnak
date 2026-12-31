@@ -6,9 +6,13 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 
+def log_directory(directory: str | None = None) -> Path:
+    return Path(directory or os.getenv("LOG_DIR", "logs")).resolve()
+
+
 def configure_logging(directory: str | None = None) -> None:
     root = logging.getLogger()
-    target = Path(directory or os.getenv("LOG_DIR", "logs"))
+    target = log_directory(directory)
     filename = target / f"backend-{os.getpid()}.log"
     # Forked workers must replace the inherited parent file before configuring theirs.
     for existing in list(root.handlers):

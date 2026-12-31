@@ -16,6 +16,7 @@ from routers import (
     auth,
     employees,
     generation,
+    logs,
     planning,
     requests,
     schedules,
@@ -46,7 +47,9 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def protect_api(request: Request, call_next):
-        if request.url.path.startswith("/api/"):
+        logs_path = request.url.path == "/logs" or request.url.path.startswith("/logs/")
+        protected_path = request.url.path.startswith("/api/") or logs_path
+        if protected_path:
             if config.cookie_secure and request.url.scheme != "https":
                 return JSONResponse({"detail": "API vyžaduje HTTPS."}, status_code=400)
             if request.method not in {"GET", "HEAD", "OPTIONS"}:
@@ -62,9 +65,14 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
                         {"detail": "Požadavek nemá důvěryhodný původ."}, status_code=403
                     )
         response = await call_next(request)
-        if request.url.path.startswith("/api/"):
+        if protected_path:
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-Content-Type-Options"] = "nosniff"
+        if logs_path:
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            )
+            response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
     app.add_middleware(
@@ -120,6 +128,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
     def root():
         return {"message": "Backend funguje"}
 
+    app.include_router(logs.router)
     for module in (
         auth,
         workspace,

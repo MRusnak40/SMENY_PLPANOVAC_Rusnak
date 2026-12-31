@@ -139,6 +139,21 @@ If the Python launcher cannot find Python 3.12, use the actual interpreter path 
 
 Stop the corresponding application container before starting a host process on the same port. Install dependencies during initial setup and after dependency changes. Stop host development servers with `Ctrl+C`.
 
+## Live logs
+
+Open `http://localhost:5173/logs` or `http://localhost:8000/logs`. The standalone
+page signs in through the real authentication API, independently of unfinished
+workspace services. Only management can read `/api/logs`; staff receive 403.
+The viewer polls once per second, automatically refreshes authentication and
+shows the latest 200 records from backend/worker logs and rotations. Pause and
+automatic scrolling are available. Reads are bounded to 64 recent regular files,
+32 KiB per file and 262,144 characters of record text per response. No arbitrary file paths
+are accepted. The page inserts records as plain text, never HTML.
+
+Run `node --test backend/tests/logs_client.test.mjs` from the root to check the
+standalone viewer's authentication, polling, revocation and text rendering.
+The full backend suite also checks log access, rotation and read bounds.
+
 ## Code checks
 
 From the root with backend dependencies installed:

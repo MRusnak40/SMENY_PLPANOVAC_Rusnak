@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -125,6 +126,7 @@ class ApiTests(unittest.TestCase):
             ("post", "/api/auth/login"),
             ("post", "/api/auth/refresh"),
             ("get", "/api/auth/me"),
+            ("get", "/api/logs"),
             ("post", "/api/auth/logout"),
             ("get", "/api/workspace"),
             ("post", "/api/employees"),
@@ -153,6 +155,60 @@ class ApiTests(unittest.TestCase):
     def test_anonymous_requests_require_authentication(self):
         self.assertEqual(self.client.get("/api/workspace").status_code, 401)
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+
+    def test_logs_shell_is_available_without_exposing_log_data(self):
+        page = self.client.get("/logs")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('id="login-form"', page.text)
+        self.assertIn('id="output"', page.text)
+        self.assertEqual(page.headers["cache-control"], "no-store")
+        self.assertIn("frame-ancestors 'none'", page.headers["content-security-policy"])
+        for path, mime in (
+            ("/logs/assets/app.mjs", "text/javascript"),
+            ("/logs/assets/style.css", "text/css"),
+        ):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(mime, response.headers["content-type"])
+
+    def test_log_data_requires_management_and_honors_session_expiry(self):
+        self.assertEqual(self.client.get("/api/logs").status_code, 401)
+        self.login(email="staff@example.com")
+        self.assertEqual(self.client.get("/api/logs").status_code, 403)
+        self.login()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(os.environ, {"LOG_DIR": directory}),
+        ):
+            path = Path(directory) / "backend-42.log"
+            path.write_text("2027-01-01 10:00:00,000 INFO: First\n", encoding="utf-8")
+            result = self.client.get("/api/logs")
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.headers["cache-control"], "no-store")
+            self.assertIn("First", result.json()["entries"][0]["text"])
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write("2027-01-01 10:00:01,000 INFO: New line\n")
+            self.assertEqual(len(self.client.get("/api/logs").json()["entries"]), 2)
+            self.expire_access()
+            self.assertEqual(self.client.get("/api/logs").status_code, 401)
+
+    def test_log_limit_and_https_are_enforced(self):
+        self.login()
+        for limit in (0, 501, "bad"):
+            self.assertEqual(
+                self.client.get("/api/logs", params={"limit": limit}).status_code, 422
+            )
+        with TestClient(self.app, base_url="http://testserver") as plain:
+            self.assertEqual(plain.get("/logs").status_code, 400)
+
+    def test_log_directory_errors_do_not_expose_internal_paths(self):
+        self.login()
+        with patch(
+            "routers.logs.read_log_tail", side_effect=PermissionError("private/path")
+        ):
+            response = self.client.get("/api/logs")
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("private/path", response.text)
 
     def test_staff_is_denied_every_management_write(self):
         self.login(email="staff@example.com")
