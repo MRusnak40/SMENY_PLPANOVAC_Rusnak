@@ -1,9 +1,11 @@
 """Pure planning rules shared by search, publication, edits, and exchanges."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import combinations
 from math import comb
+from time import monotonic
 
 # - Drafts and rejected requests are inactive.
 BINDING_STATUSES = frozenset({"pending", "recorded", "approved"})
@@ -58,7 +60,7 @@ class Rules:
     # === Method: available ===
     # Applies binding availability while allowing dated exceptions to standing rules.
     # Inputs identifier/day/kind: Employee ID, date, shift type.
-    def available(self, identifier, day, kind):
+    def _available(self, identifier, day, kind):
         # - Rows returned by database.
         # - Comprehension: Build collection using loop.
         rows = [r for r in self.requests if int(r["employeeId"]) == identifier and in_range(r, day)
@@ -83,7 +85,7 @@ class Rules:
     # === Method: coverage ===
     # Resolves weekday/weekend staffing or the shared base profile.
     # Inputs day/kind: Calendar date and shift type.
-    def coverage(self, day, kind):
+    def _coverage(self, day, kind):
         category = "weekends" if day.weekday() >= 5 else "weekdays"
         profiles = self.settings.get("coverageProfiles", [])
         if profiles:
@@ -97,7 +99,7 @@ class Rules:
     # === Method: effective ===
     # Combines global and employee limits without losing explicit zero or False.
     # Inputs employee/day/scope: Employee DTO, date, week/period.
-    def effective(self, employee, day, scope):
+    def _effective(self, employee, day, scope):
         settings = self.settings
         # - Prepared output for caller.
         # - Comprehension: Build collection using loop.
@@ -149,7 +151,7 @@ class Rules:
     # === Method: relations ===
     # Resolves active colleague groups and temporary suspensions for one shift.
     # Inputs employee/day/kind: Employee DTO, date, shift type.
-    def relations(self, employee, day, kind):
+    def _relations_for_shift(self, employee, day, kind):
         # - Counters grouped by active limits.
         # - Comprehension: Build collection using loop.
         groups = {("blocked", (int(identifier),)) for identifier in employee.get("blockedIds", [])}
@@ -317,7 +319,7 @@ class Rules:
     # === Method: choices ===
     # Generates combinations in preference order without excluding valid alternatives.
     # Inputs day/kind: Date and shift type.
-    def choices(self, day, kind):
+    def _candidate_ids(self, day, kind):
         # === Method: score ===
         # Orders candidates using non-binding employee preferences.
         # Input identifier: Value supplied by caller.
@@ -332,7 +334,149 @@ class Rules:
         # - Selected employee identifiers.
         ids = sorted((i for i in self.employees if self.available(i, day, kind)), key=lambda i: (-score(i), i))
         # - Return the prepared result.
-        return combinations(ids, self.coverage(day, kind)["total"])
+        return tuple(ids)
+
+    # === Method: cached ===
+    # Keeps bounded computed values inside this immutable input snapshot.
+    # Inputs category/key/calculate: Cache name, lookup key, value provider.
+    def cached(self, category, key, calculate):
+        if not hasattr(self, "_caches"):
+            self._caches = {}
+        cache = self._caches.setdefault(category, {})
+        if key not in cache:
+            if len(cache) >= 8192:
+                cache.clear()
+            cache[key] = calculate()
+        return cache[key]
+
+    # === Method: available ===
+    # Reuses availability checks for the same employee, date, and shift.
+    # Inputs identifier/day/kind: Employee identifier, date, shift type.
+    def available(self, identifier, day, kind):
+        return self.cached("availability", (identifier, day, kind), lambda: self._available(identifier, day, kind))
+
+    # === Method: coverage ===
+    # Reuses the resolved staffing profile for each day category.
+    # Inputs day/kind: Calendar date and shift type.
+    def coverage(self, day, kind):
+        return self.cached("coverage", (day.weekday() >= 5, kind), lambda: self._coverage(day, kind))
+
+    # === Method: effective ===
+    # Reuses global and individual rules for each employee/date/scope.
+    # Inputs employee/day/scope: Employee DTO, date, week/period.
+    def effective(self, employee, day, scope):
+        return self.cached("limits", (int(employee["id"]), day, scope), lambda: self._effective(employee, day, scope))
+
+    # === Method: relations ===
+    # Reuses immutable cooperation groups for one employee and shift.
+    # Inputs employee/day/kind: Employee DTO, date, shift type.
+    def relations(self, employee, day, kind):
+        return self.cached("relations", (int(employee["id"]), day, kind), lambda: frozenset(self._relations_for_shift(employee, day, kind)))
+
+    # === Method: candidate_ids ===
+    # Reuses preference-ordered employee IDs without storing all combinations.
+    # Inputs day/kind: Calendar date and shift type.
+    def candidate_ids(self, day, kind):
+        return self.cached("candidates", (day, kind), lambda: self._candidate_ids(day, kind))
+
+    # === Method: choices ===
+    # Preserves the standalone search interface in preference order.
+    # Inputs day/kind: Calendar date and shift type.
+    def choices(self, day, kind):
+        return combinations(self.candidate_ids(day, kind), self.coverage(day, kind)["total"])
+
+
+# === Class: SearchFrame ===
+# Describes a disjoint unfinished subtree without pickling Python generators.
+@dataclass(frozen=True)
+class SearchFrame:
+    # - Assignments before the next shift.
+    prefix: tuple[tuple[int, ...], ...] = ()
+    # - First remaining combination rank.
+    next_choice: int = 0
+    # - Exclusive rank boundary, if split.
+    stop_choice: int | None = None
+
+
+# === Class: SearchBatch ===
+# Returns unfinished work and at most one candidate for one reservation.
+@dataclass
+class SearchBatch:
+    frontier: list[SearchFrame]
+    result: dict | None
+    nodes: int
+
+
+# === Method: combination_at ===
+# Resolves one combination without replaying earlier combination ranks.
+# Inputs identifiers/size/rank: Ordered candidates, staffing count, combination rank.
+def combination_at(identifiers, size, rank):
+    result, start = [], 0
+    for position in range(size):
+        for index in range(start, len(identifiers) - size + position + 1):
+            count = comb(len(identifiers) - index - 1, size - position - 1)
+            if rank < count:
+                result.append(identifiers[index])
+                start = index + 1
+                break
+            rank -= count
+        else:
+            raise ValueError("Invalid internal combination rank.")
+    return tuple(result)
+
+
+# === Method: split_frame ===
+# Divides a wide remaining rank range into non-overlapping tasks.
+# Inputs rules/frame: Snapshot rules and one unfinished task.
+def split_frame(rules, frame):
+    if len(frame.prefix) == len(rules.keys):
+        return None
+    day, kind = rules.keys[len(frame.prefix)]
+    identifiers = rules.candidate_ids(day, kind)
+    size = rules.coverage(day, kind)["total"]
+    total = comb(len(identifiers), size) if size <= len(identifiers) else 0
+    stop = min(total, frame.stop_choice) if frame.stop_choice is not None else total
+    if stop - frame.next_choice < 2:
+        return None
+    middle = (frame.next_choice + stop) // 2
+    return (SearchFrame(frame.prefix, frame.next_choice, middle), SearchFrame(frame.prefix, middle, stop))
+
+
+# === Method: search_batch ===
+# Searches a bounded chunk and returns transferable progress without losing work.
+# Inputs rules/frontier/checkpoint/allowed: Snapshot rules, task stack, shared controls.
+def search_batch(rules, frontier, checkpoint, allowed, max_nodes=256, seconds=0.15):
+    stack, nodes = list(frontier), 0
+    deadline = monotonic() + seconds
+    while stack:
+        checkpoint()
+        # - Return surplus reservations without discarding work.
+        if not allowed.is_set() or nodes and (nodes >= max_nodes or monotonic() >= deadline):
+            break
+        frame = stack.pop()
+        nodes += 1
+        depth = len(frame.prefix)
+        candidate = dict(zip(rules.keys[:depth], frame.prefix))
+        if depth == len(rules.keys):
+            if rules.valid(candidate):
+                return SearchBatch(stack, {key: list(ids) for key, ids in candidate.items()}, nodes)
+            continue
+        day, kind = rules.keys[depth]
+        identifiers = rules.candidate_ids(day, kind)
+        size = rules.coverage(day, kind)["total"]
+        total = comb(len(identifiers), size) if size <= len(identifiers) else 0
+        stop = min(total, frame.stop_choice) if frame.stop_choice is not None else total
+        if frame.next_choice >= stop:
+            continue
+        if frame.next_choice + 1 < stop:
+            stack.append(SearchFrame(frame.prefix, frame.next_choice + 1, stop))
+        ids = combination_at(identifiers, size, frame.next_choice)
+        if not rules.valid_shift(day, kind, ids):
+            continue
+        candidate[day, kind] = ids
+        if rules.valid(candidate, False):
+            stack.append(SearchFrame(frame.prefix + (ids,)))
+    return SearchBatch(stack, None, nodes)
 
 
 # === Method: search ===
