@@ -28,6 +28,7 @@ services:
       LOG_DIR: /app/logs
       # This Compose stack is loopback-only HTTP development; use true with HTTPS.
       SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
+      DEV_ACCOUNT_PICKER: "${DEV_ACCOUNT_PICKER:-true}"
       ACCESS_TOKEN_TTL_SECONDS: "${ACCESS_TOKEN_TTL_SECONDS:-300}"
       REFRESH_TOKEN_TTL_SECONDS: "${REFRESH_TOKEN_TTL_SECONDS:-604800}"
       APP_ALLOWED_ORIGINS: "${APP_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000}"
@@ -43,6 +44,9 @@ services:
     init: true
     environment:
       API_PROXY_TARGET: http://backend:8000
+      CHOKIDAR_USEPOLLING: "true"
+      VITE_DATA_SOURCE: api
+      VITE_API_BASE_URL: /api
     ports:
       - "127.0.0.1:5173:5173"
     volumes:

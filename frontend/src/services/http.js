@@ -46,11 +46,16 @@ export function createHttpClient(baseUrl) {
       return { status: response.status, ok: response.ok, data }
     } catch (error) {
       if (error.name === 'AbortError')
-        throw new Error('Server neodpověděl včas. Zkus akci znovu.', { cause: error })
-      if (error instanceof TypeError)
-        throw new Error('Backend není dostupný. Zkontroluj jeho adresu a připojení.', {
+        throw new Error('Server neodpověděl včas. Zkus akci znovu.', {
           cause: error,
         })
+      if (error instanceof TypeError)
+        throw new Error(
+          'Backend není dostupný. Zkontroluj jeho adresu a připojení.',
+          {
+            cause: error,
+          },
+        )
       throw error
     } finally {
       clearTimeout(timeout)
@@ -83,7 +88,12 @@ export function createHttpClient(baseUrl) {
     if (
       response.status === 401 &&
       sentCsrf &&
-      !['/auth/login', '/auth/logout', '/auth/refresh'].includes(path)
+      ![
+        '/auth/login',
+        '/auth/logout',
+        '/auth/refresh',
+        '/auth/accounts/password',
+      ].includes(path)
     ) {
       await renew(sentCsrf)
       response = await send(path, options)

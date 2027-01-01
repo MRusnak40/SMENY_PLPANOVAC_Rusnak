@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test src/services/http.test.js src/lib/planning.test.js",
+    "test": "node --test src/services/http.test.js src/services/http-api.test.js src/services/browser-credentials.test.js src/lib/planning.test.js",
     "test:ui": "node tests/run-ui.mjs",
     "preview": "vite preview"
   },

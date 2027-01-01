@@ -49,12 +49,16 @@ test('expired access is refreshed once and the mutation uses the new CSRF', asyn
   })
   const request = createHttpClient('/api')
   assert.deepEqual(
-    await request('/requests/1', { method: 'PATCH', body: { status: 'draft' } }),
+    await request('/requests/1', {
+      method: 'PATCH',
+      body: { status: 'draft' },
+    }),
     { saved: true },
   )
-  assert.deepEqual(calls.map(({ url }) => url), [
-    '/api/requests/1', '/api/auth/refresh', '/api/requests/1',
-  ])
+  assert.deepEqual(
+    calls.map(({ url }) => url),
+    ['/api/requests/1', '/api/auth/refresh', '/api/requests/1'],
+  )
   assert.equal(calls[2].options.headers['X-CSRF-Token'], 'new-csrf')
   assert.equal(calls[2].options.body, calls[0].options.body)
   assert.ok(calls.every(({ options }) => options.credentials === 'include'))
@@ -127,10 +131,13 @@ test('failed refresh is propagated without retrying the mutation', async () => {
     calls.push(url)
     return json(401, { detail: 'Expired login' })
   })
-  await assert.rejects(createHttpClient('/api')('/requests', { method: 'POST' }), {
-    status: 401,
-    message: 'Expired login',
-  })
+  await assert.rejects(
+    createHttpClient('/api')('/requests', { method: 'POST' }),
+    {
+      status: 401,
+      message: 'Expired login',
+    },
+  )
   assert.deepEqual(calls, ['/api/requests', '/api/auth/refresh'])
 })
 
@@ -140,9 +147,13 @@ test('a second 401 stops without an endless refresh loop', async () => {
     calls.push(url)
     return json(url.endsWith('/auth/refresh') ? 200 : 401)
   })
-  await assert.rejects(createHttpClient('/api')('/workspace'), { status: 401 })
+  await assert.rejects(createHttpClient('/api')('/workspace'), {
+    status: 401,
+  })
   assert.deepEqual(calls, [
-    '/api/workspace', '/api/auth/refresh', '/api/workspace',
+    '/api/workspace',
+    '/api/auth/refresh',
+    '/api/workspace',
   ])
 })
 
@@ -153,12 +164,17 @@ test('authentication endpoints and anonymous requests do not auto-refresh', asyn
     return json(401)
   })
   const request = createHttpClient('/api')
-  for (const path of ['/auth/login', '/auth/logout', '/auth/refresh']) {
+  for (const path of [
+    '/auth/login',
+    '/auth/logout',
+    '/auth/refresh',
+    '/auth/accounts/password',
+  ]) {
     await assert.rejects(request(path, { method: 'POST' }), { status: 401 })
   }
   document.cookie = ''
   await assert.rejects(request('/auth/me'), { status: 401 })
-  assert.equal(calls, 4)
+  assert.equal(calls, 5)
 })
 
 test('non-authentication errors never trigger refresh', async () => {
@@ -167,8 +183,11 @@ test('non-authentication errors never trigger refresh', async () => {
     calls++
     return json(403)
   })
-  await assert.rejects(createHttpClient('/api')('/requests', { method: 'POST' }), {
-    status: 403,
-  })
+  await assert.rejects(
+    createHttpClient('/api')('/requests', { method: 'POST' }),
+    {
+      status: 403,
+    },
+  )
   assert.equal(calls, 1)
 })

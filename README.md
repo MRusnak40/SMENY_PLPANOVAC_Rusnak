@@ -82,7 +82,7 @@ docker compose exec backend python migrate_db.py
 
 The upgrade adds optional planning dates/selection and relaxes the cutoff check
 for custom ranges; it does not delete data. New installations include these fields
-already. No live database upgrade was performed during this implementation.
+already. The additive upgrade has been applied and the local database structure verified against the 21 current model tables. This does not verify unfinished business operations.
 Persistent per-process logs live in the `backend_logs` volume. New worker processes
 must call `logging_config.configure_logging()` before recording their activity.
 
@@ -106,11 +106,27 @@ The backend receives `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWOR
 
 ## Frontend and API status
 
-The frontend starts in demo mode and does not require the backend. Select an example account on the login screen; all seeded accounts use `demo123`. The account switcher lets you compare management and staff views. Demo changes are in memory and reset on a full page reload. Generation is a visual simulation, not a scheduling algorithm.
+The frontend and Compose now default to the real API. Use an account created in
+PostgreSQL to sign in. The application preserves a successful login even when
+workspace loading fails: it shows retry/logout controls and a management log
+link. `backend/services/workspace.py` must be implemented before real working
+data and the normal application screens can load. Other business operations
+also remain service exercises and return 501.
+
+Standalone demo mode remains available for host UI development by explicitly
+setting `VITE_DATA_SOURCE=demo`. Its sample accounts use `demo123`, changes reset
+on reload, and generation is a visual simulation. Compose selects API mode.
 
 The backend exposes the routes in the [API contract](frontend/API.md), including working login, rotating access/refresh tokens, current-account lookup, and logout. Business endpoints validate inputs and enforce access boundaries, then call functions in `backend/services/`. Those functions deliberately return HTTP 501 until implemented. Start with [the service exercises](backend/services/README.md) and `workspace.get_workspace`, which blocks rendering in API mode while unfinished.
 
-Compose configures the Vite proxy target as `http://backend:8000`; host development keeps `http://127.0.0.1:8000`. The HTTP adapter sends session cookies and CSRF headers and restores authentication after reload. Access tokens last 5 minutes by default; refresh tokens rotate without extending the original 7-day login deadline. A protected request that receives 401 is refreshed and retried once. API mode still requires implemented services. Vite environment variables are public browser configuration; never put database credentials in them. Local Compose explicitly permits loopback HTTP cookies; HTTPS deployment must set `SESSION_COOKIE_SECURE=true` and the real `APP_ALLOWED_ORIGINS`.
+Compose selects `VITE_DATA_SOURCE=api`, `VITE_API_BASE_URL=/api` and the Vite proxy target `http://backend:8000`; host development keeps `http://127.0.0.1:8000`. Polling is enabled in Compose for Windows bind mounts, following [Vite's file-watching configuration](https://vite.dev/config/server-options#server-watch). The HTTP adapter sends session cookies and CSRF headers and restores authentication after reload. Access tokens last 5 minutes by default; refresh tokens rotate without extending the original 7-day login deadline. A protected request that receives 401 is refreshed and retried once. API mode still requires implemented services. Vite environment variables are public browser configuration; never put database credentials in them. Local Compose explicitly permits loopback HTTP cookies; HTTPS deployment must set `SESSION_COOKIE_SECURE=true` and the real `APP_ALLOWED_ORIGINS`.
+
+Compose also enables `DEV_ACCOUNT_PICKER` for testing. It stores verified readable
+password copies in a separate `dev_login_credentials` table and offers them in the
+login picker without a session. Normal authentication still checks the hash in
+`users`. The panel is optional for HTTPS staging; disable the flag and purge the
+separate table when testing ends. Setup and removal commands are in
+[frontend/README.md](frontend/README.md#api-mode-default).
 
 See [frontend setup](frontend/README.md) for demo accounts, source layout, and API mode configuration.
 

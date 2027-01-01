@@ -20,6 +20,11 @@ from sqlalchemy.pool import StaticPool
 
 from config import ApiConfig
 from database import Base, get_db
+from dev_login import (
+    create_table as create_test_password_table,
+    purge as purge_test_passwords,
+    test_credentials,
+)
 from main import create_app
 from models import (
     AuthSession,
@@ -120,6 +125,168 @@ class ApiTests(unittest.TestCase):
     def csrf(self, client=None):
         client = client or self.client
         return {"X-CSRF-Token": client.cookies.get(self.config.csrf_cookie)}
+
+    def test_account_picker_is_disabled_by_default(self):
+        response = self.client.get("/api/auth/accounts")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"enabled": False, "accounts": []})
+
+    def test_https_test_picker_can_be_explicitly_enabled(self):
+        config = ApiConfig(
+            dev_account_picker=True, allowed_origins=("https://testserver",)
+        )
+        self.assertTrue(config.cookie_secure)
+
+    def picker_client(self):
+        create_test_password_table(self.engine)
+        app = create_app(
+            ApiConfig(
+                cookie_secure=False,
+                dev_account_picker=True,
+                allowed_origins=("http://localhost",),
+            )
+        )
+        app.dependency_overrides[get_db] = self.app.dependency_overrides[get_db]
+        return TestClient(
+            app, base_url="http://localhost", headers={"Origin": "http://localhost"}
+        )
+
+    def test_local_account_picker_returns_metadata_without_authenticating(self):
+        create_test_password_table(self.engine)
+        app = create_app(
+            ApiConfig(
+                cookie_secure=False,
+                dev_account_picker=True,
+                allowed_origins=("http://localhost",),
+            )
+        )
+        app.dependency_overrides[get_db] = self.app.dependency_overrides[get_db]
+        with TestClient(app, base_url="http://localhost") as client:
+            self.assertEqual(client.get("/api/auth/accounts").status_code, 403)
+            self.assertEqual(
+                client.get(
+                    "/api/auth/accounts", headers={"Origin": "http://evil.example"}
+                ).status_code,
+                403,
+            )
+            response = client.get(
+                "/api/auth/accounts", headers={"Referer": "http://localhost/"}
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertEqual(
+                response.json(),
+                {
+                    "enabled": True,
+                    "accounts": [
+                        {
+                            "id": "1",
+                            "name": "Manager",
+                            "email": "manager@example.com",
+                            "role": "admin",
+                            "active": True,
+                            "password": None,
+                        },
+                        {
+                            "id": "2",
+                            "name": "Staff",
+                            "email": "staff@example.com",
+                            "role": "staff",
+                            "active": True,
+                            "password": None,
+                        },
+                    ],
+                },
+            )
+            self.assertNotIn("set-cookie", response.headers)
+            self.assertEqual(client.get("/api/auth/me").status_code, 401)
+
+    def test_test_password_can_be_saved_without_creating_a_session(self):
+        with self.picker_client() as client:
+            data = {"email": "manager@example.com", "password": self.password}
+            response = client.post("/api/auth/accounts/password", json=data)
+            self.assertEqual(response.status_code, 204)
+            self.assertNotIn("set-cookie", response.headers)
+            self.assertEqual(client.get("/api/auth/me").status_code, 401)
+            accounts = client.get("/api/auth/accounts")
+            self.assertEqual(accounts.headers["Cache-Control"], "no-store")
+            self.assertEqual(accounts.json()["accounts"][0]["password"], self.password)
+            client.post("/api/auth/accounts/password", json=data)
+            with self.sessions() as db:
+                self.assertEqual(db.get(User, 1).password_hash, self.password_hash)
+                self.assertEqual(
+                    db.scalar(select(func.count()).select_from(test_credentials)), 1
+                )
+
+    def test_test_password_rejects_incorrect_passwords_and_untrusted_origins(self):
+        with self.picker_client() as client:
+            wrong = client.post(
+                "/api/auth/accounts/password",
+                json={"email": "manager@example.com", "password": "incorrect-password"},
+            )
+            self.assertEqual(wrong.status_code, 401)
+            blocked = client.post(
+                "/api/auth/accounts/password",
+                json={"email": "manager@example.com", "password": self.password},
+                headers={"Origin": "http://evil.example"},
+            )
+            self.assertEqual(blocked.status_code, 403)
+            with self.sessions() as db:
+                self.assertEqual(
+                    db.scalar(select(func.count()).select_from(test_credentials)), 0
+                )
+
+    def test_test_mode_login_captures_password_but_normal_login_does_not(self):
+        with self.picker_client() as client:
+            self.login(client)
+            self.assertEqual(
+                client.get("/api/auth/accounts").json()["accounts"][0]["password"],
+                self.password,
+            )
+        with self.sessions.begin() as db:
+            db.execute(test_credentials.delete())
+        self.login()
+        with self.sessions() as db:
+            self.assertEqual(
+                db.scalar(select(func.count()).select_from(test_credentials)), 0
+            )
+        self.assertEqual(
+            self.client.post(
+                "/api/auth/accounts/password",
+                json={"email": "manager@example.com", "password": self.password},
+            ).status_code,
+            404,
+        )
+
+    def test_changed_password_stops_offering_an_outdated_test_copy(self):
+        with self.picker_client() as client:
+            client.post(
+                "/api/auth/accounts/password",
+                json={"email": "manager@example.com", "password": self.password},
+            )
+            with self.sessions.begin() as db:
+                db.get(User, 1).password_hash = hash_password("New-example-password-8")
+            self.assertIsNone(
+                client.get("/api/auth/accounts").json()["accounts"][0]["password"]
+            )
+
+    def test_purging_test_passwords_preserves_normal_accounts_and_login(self):
+        with self.picker_client() as client:
+            client.post(
+                "/api/auth/accounts/password",
+                json={"email": "manager@example.com", "password": self.password},
+            )
+        purge_test_passwords(self.engine)
+        purge_test_passwords(self.engine)
+        self.assertEqual(
+            self.client.get("/api/auth/accounts").json(),
+            {"enabled": False, "accounts": []},
+        )
+        self.login()
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+        with self.sessions() as db:
+            self.assertEqual(db.get(User, 1).password_hash, self.password_hash)
+            self.assertEqual(db.scalar(select(func.count()).select_from(User)), 2)
 
     def test_all_contract_routes_are_registered(self):
         expected = {

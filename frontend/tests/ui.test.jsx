@@ -9,6 +9,9 @@ import {
   CooperationEditor,
 } from '../src/components/PlanningRules'
 import { defaultSettings } from '../src/lib/planning'
+import { WorkspaceConnection } from '../src/components/WorkspaceConnection'
+import Login from '../src/pages/Login'
+import { isDemo } from '../src/services/api'
 
 const noop = () => {}
 const data = {
@@ -17,6 +20,82 @@ const data = {
   planning: { month: '2027-02' },
   settings: null,
 }
+
+test('the default login connects to the API without suggesting demo credentials', () => {
+  assert.equal(isDemo, false)
+  const html = renderToStaticMarkup(
+    <Login onLogin={noop} busy={false} error="" />,
+  )
+  assert.ok(html.includes('type="password"'))
+  assert.ok(html.includes('autoComplete="username"'))
+  assert.ok(html.includes('autoComplete="current-password"'))
+  assert.ok(html.includes('method="post"'))
+  assert.ok(html.includes('potvrď uložení hesla v prohlížeči'))
+  assert.ok(!html.includes('demo123'))
+  assert.ok(!html.includes('jan@smeny.demo'))
+  assert.ok(!html.includes('Interaktivní ukázka'))
+})
+
+test('a pending workspace preserves signed-in identity and exposes retry/logout', () => {
+  const html = renderToStaticMarkup(
+    <WorkspaceConnection
+      user={{ name: 'Real Manager', role: 'admin' }}
+      busy={false}
+      error={{ status: 501, message: 'Services pending' }}
+      onRetry={noop}
+      onLogout={noop}
+    />,
+  )
+  for (const text of [
+    'Real Manager',
+    'Přihlášení k serveru je aktivní',
+    'Přihlášení proběhlo úspěšně',
+    'Načíst znovu',
+    'Odhlásit se',
+    'href="/logs"',
+  ])
+    assert.ok(html.includes(text), text)
+  assert.ok(!html.includes('type="password"'))
+})
+
+test('a staff workspace error does not expose a management log shortcut', () => {
+  const html = renderToStaticMarkup(
+    <WorkspaceConnection
+      user={{ name: 'Real Staff', role: 'staff' }}
+      busy={false}
+      error={{ status: 503, message: 'Server unavailable' }}
+      onRetry={noop}
+      onLogout={noop}
+    />,
+  )
+  assert.ok(html.includes('Server unavailable'))
+  assert.ok(!html.includes('href="/logs"'))
+})
+
+test('pending workspace loading and logout failures are visible separately', () => {
+  const user = { name: 'Real Manager', role: 'admin' }
+  const loading = renderToStaticMarkup(
+    <WorkspaceConnection
+      user={user}
+      busy={true}
+      onRetry={noop}
+      onLogout={noop}
+    />,
+  )
+  assert.ok(loading.includes('Načítám pracovní data'))
+  assert.ok(loading.includes('disabled'))
+  const failure = renderToStaticMarkup(
+    <WorkspaceConnection
+      user={user}
+      busy={false}
+      error={{ status: 501, message: 'Pending' }}
+      actionError="Logout failed"
+      onRetry={noop}
+      onLogout={noop}
+    />,
+  )
+  assert.ok(failure.includes('Logout failed'))
+})
 
 test('first settings entry renders an editable configuration without pretending it is saved', () => {
   const html = renderToStaticMarkup(

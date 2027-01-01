@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, isDemo } from './services/api'
+import { rememberLogin } from './services/browser-credentials'
 import { demoAccounts } from './services/demo'
 import { Avatar, Badge, Button, Dialog, Icon, Notice } from './components/ui'
+import { WorkspaceConnection } from './components/WorkspaceConnection'
 import Login from './pages/Login'
 import { SchedulesPage, DayPage } from './pages/Schedules'
 import { EmployeesPage, EmployeeForm } from './pages/Employees'
@@ -107,6 +109,8 @@ function Sidebar({ user, route, navigate, onLogout, busy, compact = false }) {
 export default function App() {
   const [user, setUser] = useState(null)
   const [data, setData] = useState(null)
+  const [workspaceError, setWorkspaceError] = useState(null)
+  const authEpoch = useRef(0)
   const [route, setRoute] = useState({ name: 'overview', params: {} })
   const [busy, setBusy] = useState(!isDemo)
   const [loginError, setLoginError] = useState('')
@@ -121,12 +125,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [])
   const refresh = useCallback(async () => {
+    const epoch = authEpoch.current
     try {
       const workspace = await api.loadWorkspace()
+      if (epoch !== authEpoch.current) return
       setData(workspace)
+      setWorkspaceError(null)
       setError('')
       return workspace
     } catch (failure) {
+      if (epoch !== authEpoch.current) throw failure
+      setWorkspaceError(failure)
       if (failure.status === 401) {
         setUser(null)
         setData(null)
@@ -138,14 +147,18 @@ export default function App() {
   }, [])
   const perform = useCallback(
     async (method, payload, message) => {
+      const epoch = authEpoch.current
       setBusy(true)
       setError('')
       try {
         const result = await api[method](payload)
+        if (epoch !== authEpoch.current) return null
         await refresh()
+        if (epoch !== authEpoch.current) return null
         if (message) notify(message)
         return { data: result }
       } catch (failure) {
+        if (epoch !== authEpoch.current) return null
         if (failure.status === 401) {
           setUser(null)
           setData(null)
@@ -154,65 +167,102 @@ export default function App() {
         setError(failure.message)
         return null
       } finally {
-        setBusy(false)
+        if (epoch === authEpoch.current) setBusy(false)
       }
     },
     [notify, refresh],
   )
   async function login(credentials) {
+    const epoch = ++authEpoch.current
     setBusy(true)
     setLoginError('')
     setError('')
+    setWorkspaceError(null)
+    let authenticated = false
     try {
       const account = await api.login(credentials)
-      const workspace = await api.loadWorkspace()
+      if (epoch !== authEpoch.current) return
+      authenticated = true
+      if (!isDemo) void rememberLogin(credentials, account.name)
       setUser(account)
-      setData(workspace)
-      navigate('overview')
+      setData(null)
+      await refresh()
+      if (epoch === authEpoch.current) navigate('overview')
     } catch (failure) {
-      if (user) setError(failure.message)
+      if (epoch !== authEpoch.current) return
+      if (authenticated || user) setError(failure.message)
       else setLoginError(failure.message)
     } finally {
-      setBusy(false)
+      if (epoch === authEpoch.current) setBusy(false)
     }
   }
   async function logout() {
+    const epoch = ++authEpoch.current
     setBusy(true)
     try {
       await api.logout()
     } catch (failure) {
+      if (epoch !== authEpoch.current) return
       if (failure.status !== 401) {
         setError(failure.message)
         return
       }
     } finally {
-      setBusy(false)
+      if (epoch === authEpoch.current) setBusy(false)
     }
+    if (epoch !== authEpoch.current) return
     setUser(null)
     setData(null)
+    setWorkspaceError(null)
     setLoginError('')
     setNotification('')
     setMobileMenu(false)
   }
+  async function retryWorkspace() {
+    const epoch = authEpoch.current
+    setBusy(true)
+    setError('')
+    setWorkspaceError(null)
+    try {
+      await refresh()
+      if (epoch === authEpoch.current) navigate('overview')
+    } catch {
+      // refresh already sets the appropriate data/authentication error.
+    } finally {
+      if (epoch === authEpoch.current) setBusy(false)
+    }
+  }
   useEffect(() => {
     if (isDemo) return
+    const epoch = authEpoch.current
     let active = true
     async function restoreSession() {
       try {
         const account = await api.getCurrentUser()
+        if (!active || epoch !== authEpoch.current) return
+        setUser(account)
         const workspace = await api.loadWorkspace()
-        if (active) {
-          setUser(account)
+        if (active && epoch === authEpoch.current) {
           setData(workspace)
+          setWorkspaceError(null)
         }
       } catch (failure) {
-        if (active && failure.status !== 401) setLoginError(failure.message)
+        if (!active || epoch !== authEpoch.current) return
+        if (failure.status === 401) {
+          setUser(null)
+          setData(null)
+        } else {
+          setWorkspaceError(failure)
+          setLoginError(failure.message)
+        }
       } finally {
-        if (active) setBusy(false)
+        if (active && epoch === authEpoch.current) setBusy(false)
       }
     }
     restoreSession()
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [])
   useEffect(() => {
     if (!notification) return
@@ -224,8 +274,18 @@ export default function App() {
       ? `Směny · ${[...adminItems, ...staffItems].find(([id]) => id === (parents[route.name] || route.name))?.[1] || 'Plánování personálu'}`
       : 'Směny · Přihlášení'
   }, [route.name, user])
-  if (!user || !data)
-    return <Login onLogin={login} busy={busy} error={loginError} />
+  if (!user) return <Login onLogin={login} busy={busy} error={loginError} />
+  if (!data)
+    return (
+      <WorkspaceConnection
+        user={user}
+        busy={busy}
+        error={workspaceError}
+        actionError={error}
+        onRetry={retryWorkspace}
+        onLogout={logout}
+      />
+    )
   const admin = user.role === 'admin'
   const onProfile = (person) =>
     navigate('profile', { id: person.id, returnTo: route })
@@ -406,7 +466,10 @@ export default function App() {
         </Dialog>
       )}
       {report && (
-        <Dialog title="Oprava vlastních údajů" onClose={() => setReport(false)}>
+        <Dialog
+          title="Oprava vlastních údajů"
+          onClose={() => setReport(false)}
+        >
           <p className="text-sm leading-relaxed text-muted">
             Opravu dovolené, dostupnosti nebo profesních údajů řeší vedení.
             Předej mu, který údaj je chybný a jak má správně vypadat, způsobem
@@ -414,8 +477,8 @@ export default function App() {
           </p>
           <div className="mt-5">
             <Notice>
-              Toto okno žádnou zprávu neodesílá. Samostatný systém oznámení není
-              součástí návrhu.
+              Toto okno žádnou zprávu neodesílá. Samostatný systém oznámení
+              není součástí návrhu.
             </Notice>
           </div>
           <Button className="mt-6" onClick={() => setReport(false)}>

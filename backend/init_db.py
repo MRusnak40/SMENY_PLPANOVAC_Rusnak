@@ -34,4 +34,10 @@ if __name__ == "__main__":
         print(schema_sql())
     else:
         Base.metadata.create_all(bind=engine)
+        from config import load_config
+
+        if load_config().dev_account_picker:
+            from dev_login import create_table
+
+            create_table(engine)
         print("Table initialization completed. Existing tables are not migrated.")

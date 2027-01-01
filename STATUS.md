@@ -7,6 +7,13 @@
 - ER diagram updated.
 - UML diagrams created.
 - API routers implemented.
+- API connection verified.
+- Account picker implemented.
+- Account passwords editable.
+- Test credentials isolated.
+- Credential cleanup prepared.
+- Browser autofill implemented.
+- Database connection verified.
 - Session authentication implemented.
 - Token refresh implemented.
 - CSRF protection implemented.
@@ -14,7 +21,7 @@
 - Advanced configuration prepared.
 - Startup scripts prepared.
 - Live logs implemented.
-- Database upgrade prepared.
+- Database upgrade applied.
 - Solver tests prepared.
 
 ## Current
@@ -23,10 +30,9 @@
 
 ## Pending
 
-- Database upgrade execution.
 - Business services pending.
 - Scheduling engine pending.
-- Live integration unverified.
+- Business integration unverified.
 - Solver tests skipped.
 - Parallel execution unverified.
 - Submission documentation pending.

@@ -1,0 +1,51 @@
+// Password persistence belongs to the browser's credential manager.
+export async function readSavedLogin({
+  email,
+  mediation = 'silent',
+  signal,
+} = {}) {
+  if (
+    !globalThis.isSecureContext ||
+    typeof globalThis.PasswordCredential !== 'function' ||
+    !globalThis.navigator?.credentials?.get
+  )
+    return null
+  try {
+    const saved = await globalThis.navigator.credentials.get({
+      password: true,
+      mediation,
+      signal,
+    })
+    if (
+      signal?.aborted ||
+      saved?.type !== 'password' ||
+      typeof saved.id !== 'string' ||
+      !saved.id ||
+      typeof saved.password !== 'string' ||
+      !saved.password ||
+      (email && saved.id.toLowerCase() !== email.toLowerCase())
+    )
+      return null
+    return { email: saved.id, password: saved.password }
+  } catch {
+    // A dismissed prompt or unavailable manager must preserve manual login.
+    return null
+  }
+}
+
+export async function rememberLogin({ email, password }, name) {
+  if (
+    !globalThis.isSecureContext ||
+    typeof globalThis.PasswordCredential !== 'function' ||
+    !globalThis.navigator?.credentials?.store
+  )
+    return false
+  try {
+    await globalThis.navigator.credentials.store(
+      new globalThis.PasswordCredential({ id: email, password, name }),
+    )
+    return true
+  } catch {
+    return false
+  }
+}

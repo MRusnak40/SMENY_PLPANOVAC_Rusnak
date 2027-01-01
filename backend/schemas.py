@@ -60,6 +60,20 @@ class ApiResponse(ApiModel):
     )
 
 
+class LoginAccountResponse(ApiResponse):
+    id: str
+    name: str
+    email: str
+    role: Literal["admin", "staff"]
+    active: bool
+    password: str | None = None
+
+
+class LoginAccountsResponse(ApiResponse):
+    enabled: bool
+    accounts: list[LoginAccountResponse]
+
+
 class LoginRequest(ApiModel):
     email: EmailStr
     password: SecretStr = Field(min_length=1, max_length=1024)

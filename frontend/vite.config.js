@@ -11,6 +11,11 @@ export default defineConfig({
   },
   plugins: [react(), tailwindcss()],
   server: {
+    watch: {
+      // Docker bind mounts on Windows may not deliver native file events.
+      usePolling: process.env.CHOKIDAR_USEPOLLING === 'true',
+      interval: 500,
+    },
     proxy: {
       '/logs': {
         target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:8000',

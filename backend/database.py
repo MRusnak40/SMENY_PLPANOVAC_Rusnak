@@ -4,7 +4,6 @@ from collections.abc import Iterator
 from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-
 database_url = URL.create(
     drivername="postgresql+psycopg",
     username=os.environ["DB_USER"],
@@ -14,7 +13,7 @@ database_url = URL.create(
     database=os.environ["DB_NAME"],
 )
 
-engine = create_engine(database_url, pool_pre_ping=True)
+engine = create_engine(database_url, pool_pre_ping=True, hide_parameters=True)
 
 SessionLocal = sessionmaker(bind=engine)
 

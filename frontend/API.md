@@ -4,10 +4,25 @@ This contract is used by `src/services/api.js`. Its routes, schemas, authenticat
 
 ## Current implementation
 
+GET `/auth/accounts` returns `{ enabled, accounts }` for the optional test picker.
+It is disabled by default. `DEV_ACCOUNT_PICKER=true` enables metadata and readable
+test-password copies for trusted Origin/Referer requests, including HTTPS staging.
+POST `/auth/accounts/password` verifies `{ email, password }` against the normal
+hash, saves a copy in `dev_login_credentials`, and returns 204 without creating a
+login session. Ordinary successful login also saves a copy while the flag is on.
+Wrong passwords are never saved. These operations share the login rate limiter.
+Copies from an earlier password hash are not offered after the real password changes.
+Authentication always uses `users.password_hash`; test copies are not credentials
+for any separate authentication mechanism. All responses have `Cache-Control: no-store`.
+Run `init_db.py` with the flag enabled to create the separate optional table.
+Disable the flag and run `python dev_login.py --purge` to remove its copies.
+
 Login, token refresh, current-account lookup and logout are implemented. The other routes have
 validated inputs, access guards and typed response contracts. Complete
-`backend/services/workspace.py` first: API-mode login also loads the workspace,
-so the UI cannot finish signing in while that service still returns 501.
+`backend/services/workspace.py` first to load real working data. Login is handled
+separately: the signed-in state survives workspace failures and offers retry and
+logout. A 501 workspace response is shown as pending server functionality, not
+as invalid credentials. No fixture workspace is substituted.
 
 Access and refresh tokens are random opaque values, not JWTs. Only their SHA-256
 digests are stored in `auth_sessions` and `refresh_tokens`. Access tokens expire
@@ -64,7 +79,7 @@ multiple workers/instances also needs a shared/proxy login rate limit.
 
 ## Connection
 
-Copy `.env.example` to `.env.local`, set `VITE_DATA_SOURCE=api`, and restart Vite after implementing the workspace service. `VITE_API_BASE_URL=/api` uses the Vite development proxy: host development defaults to `http://127.0.0.1:8000`, and Compose sets `API_PROXY_TARGET=http://backend:8000`. Keep the `/api` prefix in FastAPI routes. In production, configure an equivalent reverse proxy or set an explicit API URL.
+API mode is the default in source code, `.env.example` and Compose. An optional `.env.local` can select an explicit mode for host development. Restart Vite after configuration changes. `VITE_API_BASE_URL=/api` uses the Vite development proxy: host development defaults to `http://127.0.0.1:8000`, and Compose sets `API_PROXY_TARGET=http://backend:8000`. Keep the `/api` prefix in FastAPI routes. In production, configure an equivalent reverse proxy or set an explicit API URL.
 
 Requests use JSON and `credentials: include`. Successful login/refresh sets HttpOnly access and refresh cookies. The frontend does not persist passwords or authentication tokens. The server must enforce roles, ownership, cutoff dates, validation, and token expiry. Cookie authentication requires the application's trusted Origin and CSRF header. Prefer serving the frontend and API through the same origin; a separate API must remain same-site with this SameSite=Strict policy and use explicit credentialed CORS. The readable CSRF cookie must also be available on the frontend host.
 

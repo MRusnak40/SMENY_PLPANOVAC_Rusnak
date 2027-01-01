@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 @dataclass(frozen=True)
 class ApiConfig:
     cookie_secure: bool = True
+    dev_account_picker: bool = False
     access_ttl_seconds: int = 300
     refresh_ttl_seconds: int = 604800
     allowed_origins: tuple[str, ...] = (
@@ -71,6 +72,9 @@ def load_config() -> ApiConfig:
     secure = os.getenv("SESSION_COOKIE_SECURE", "true").lower()
     if secure not in {"true", "false"}:
         raise ValueError("SESSION_COOKIE_SECURE must be true or false.")
+    picker = os.getenv("DEV_ACCOUNT_PICKER", "false").lower()
+    if picker not in {"true", "false"}:
+        raise ValueError("DEV_ACCOUNT_PICKER must be true or false.")
     raw = os.getenv("APP_ALLOWED_ORIGINS")
     origins = (
         tuple(item.strip().rstrip("/") for item in raw.split(",") if item.strip())
@@ -79,6 +83,7 @@ def load_config() -> ApiConfig:
     )
     return ApiConfig(
         cookie_secure=secure == "true",
+        dev_account_picker=picker == "true",
         access_ttl_seconds=int(
             os.getenv(
                 "ACCESS_TOKEN_TTL_SECONDS", os.getenv("SESSION_TTL_SECONDS", "300")
