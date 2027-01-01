@@ -191,9 +191,9 @@ class PublicEmployeeResponse(ApiResponse):
     # - zobrazovane jmeno
     name: str
     # - zobrazovany nazev profese
-    profession: str
+    profession: str = ""
     # - kategorie lekar nebo sestra
-    profession_type: ProfessionType
+    profession_type: ProfessionType | None = None
     # - nazvy kvalifikaci zamestnance
     # - nastaveni overovani pole pomoci pydantic
     # - default_factory: vytvori novou vychozi hodnotu
@@ -205,6 +205,8 @@ class PublicEmployeeResponse(ApiResponse):
 # === trida: EmployeeResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class EmployeeResponse(PublicEmployeeResponse):
+    profession: str
+    profession_type: ProfessionType
     # - emailova adresa uctu
     email: EmailStr
     # - role urcujici opravneni uctu

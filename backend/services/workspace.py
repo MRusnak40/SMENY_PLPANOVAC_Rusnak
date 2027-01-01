@@ -84,7 +84,7 @@ def get_workspace(db: Session, actor: User) -> WorkspaceResponse:
     # - vrati pripraveny vysledek
     return WorkspaceResponse(
         # - employees: seznam viditelnych zamestnancu
-        employees=shared.employees(db, private),
+        employees=shared.employees(db, private, viewer_id=actor.id),
         # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         schedules=[shared.schedule_dto(db, row) for row in db.scalars(schedules)],
         # - zkraceny cyklus: vytvori kolekci zkracenym cyklem

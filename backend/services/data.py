@@ -150,7 +150,7 @@ def limit_dto(row):
 # nacte zamestnance a soukroma pole prida pouze pro vedeni.
 # vstup db: databazova relace; preda ji sluzba pracovniho prostoru nebo planovani
 # vstup private: priznak soukromych udaju pro vedeni; zvoli volajici podle role; vychozi false
-def employees(db, private=False):
+def employees(db, private=False, viewer_id=None):
     # - db.execute: provede sestaveny databazovy dotaz
     # - select: vybere ucet i zamestnance
     rows = db.execute(select(User, Employee).join(
@@ -233,17 +233,19 @@ def employees(db, private=False):
     # - rows pochazeji z prvniho dotazu
     # - user/employee jsou dva propojene zaznamy
     for user, employee in rows:
+        visible = private or user.id == viewer_id
         # - sestavi verejne udaje uctu a zamestnance
         public = PublicEmployeeResponse(
             # - id: identifikator vysledneho zaznamu
             # - name: zobrazovany nazev nebo jmeno
             # - profession: zobrazovany nazev profese
-            id=str(user.id), name=user.full_name, profession=employee.profession,
+            id=str(user.id), name=user.full_name,
+            profession=employee.profession if visible else "",
             # - profession_type: kategorie lekar nebo sestra
             # - active: priznak aktivniho uctu
-            profession_type=employee.profession_type, active=user.is_active,
+            profession_type=employee.profession_type if visible else None, active=user.is_active,
             # - qualifications: seznam nazvu kvalifikaci
-            qualifications=qualifications[user.id],
+            qualifications=qualifications[user.id] if visible else [],
         )
         # - rozsirene udaje vraci jen vedeni
         if private:

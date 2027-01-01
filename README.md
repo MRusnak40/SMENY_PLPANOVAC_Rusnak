@@ -20,7 +20,7 @@
 - Název: Plánování směn v nemocnici.
 - Autor: Matyáš Rusnák.
 - Kontakt: rusnak@spsejecna.cz.
-- Datum: 1. 1. 2027.
+- Datum: 2. 1. 2027.
 - Škola: SPŠE Ječná.
 - Projekt: Programování (PV), 4. ročník, školní rok 2026/2027.
 - Cílová URL: https://facerec.dev.spsejecna.net/smeny/.
@@ -30,9 +30,8 @@
 | Aplikační kód v backend/ a frontend/src/ | Projekt Matyáše Rusnáka; při tvorbě a úpravách byla použita AI asistence Codex. |
 | start.ps1, stop.ps1, SQL, Docker a konfigurace proxy | Součást projektu; úpravy s AI asistencí. |
 | README a sjednocené PDF | Dokumentace projektu sestavená s AI asistencí z dodaných podkladů a zdrojů. |
-| Diagramy a wireframe v DESCRIPTION/ | Dodané podklady projektu; autor grafiky neuveden. |
-| frontend/src/assets/hero.png, vlastní favicon a ikony | Součást dodaného projektu; původ a licence neuvedeny. |
-| frontend/src/assets/react.svg a vite.svg | Loga React a Vite z výchozího projektu; zachovat práva k ochranným známkám. |
+| Workflow, E-R model a wireframe v DESCRIPTION/ | Podklady Matyáše Rusnáka dodané k projektu. |
+| SVG ikony a favicon | Součást aplikačního kódu projektu Matyáše Rusnáka s AI asistencí. |
 | Knihovny třetích stran | Samostatné balíčky jejich autorů; přehled verzí a licencí níže. |
 
 ## 2. Podklady a modely
@@ -42,7 +41,6 @@
 - [Workflow uživatelů](DESCRIPTION/PLANOVANI_SMEN_WORKFLOW.pdf).
 - [Workflow systému](DESCRIPTION/PLANOVANI_SMEN_WORKFLOW_SYSTEMU.pdf).
 - [UML Activity: přihlášení, generování, výměna](DESCRIPTION/shift_system_uml_activity.pdf).
-- [UML State, UML Sequence a diagram nasazení](PLANOVANI_SMEN_DOKUMENTACE.pdf#page=30).
 - [E-R model](DESCRIPTION/shift_database_model_crows_foot.pdf).
 - [Síťové schéma](DESCRIPTION/PLANOVANI_SMEN_SITOVE_SCHEMA.pdf).
 - [Wireframe](DESCRIPTION/PLANOVANI_SMEN_KOMPLETNI_WIREFRAME.svg).
@@ -50,7 +48,7 @@
 - [Změny existující databáze](backend/migrations/001_planning_dates.sql).
 - [Vytvoření tabulek](backend/init_db.py), [migrace](backend/migrate_db.py), [první účet vedení](backend/create_manager.py).
 - Samostatný DML se vzorovými daty není potřeba; účty a provozní data vznikají přes aplikaci nebo create_manager.py.
-- Síťový podklad má nevyplněné porty a rozsahy; skutečná konfigurace pro nasazení je v části 8.
+- Porty a adresy nasazení určuje část 8; síťový PDF podklad je pouze původní obecný přehled.
 
 ## 3. Architektura, rozhraní a technologie
 
@@ -69,7 +67,7 @@
 ### Verze knihoven
 
 - Frontend: přesné verze z frontend/package-lock.json.
-- Backend: přesné verze z metadat backend/.venv; rozsahy instalace určuje backend/requirements.txt. Nové sestavení může u neuzamčených závislostí vybrat jinou verzi.
+- Backend: zaznamenané verze z výchozího prostředí projektu; požadavky instalace určuje backend/requirements.txt.
 - Obrazy: python:3.12-slim, node:22-alpine, postgres:17, nginx:stable-alpine; tagy neurčují přesnou opravnou verzi.
 
 | Knihovna | Verze | Licence |
@@ -126,386 +124,44 @@
 
 ## 4. Databáze
 
-- 21 tabulek; přesné DDL a názvy všech omezení jsou v backend/schema.sql.
-- PK = primární klíč, FK = cizí klíč, UQ = unikátní omezení, NN = NOT NULL; ostatní atributy připouštějí NULL.
-- SERIAL = automaticky přidělované celé číslo; TIMESTAMP WITH TIME ZONE = čas s časovým pásmem.
-- FK propojují účty, zaměstnance, pravidla, požadavky, rozpisy, přiřazení a výměny.
-- Výměna a přiřazení se potvrzují v jedné transakci; backend používá řádkové a advisory zámky a znovu kontroluje pravidla.
+- 21 tabulek. Atributy, datové typy a vazby jsou v E-R modelu přiloženém na konci PDF.
+- Přesné délky, výchozí hodnoty a úplná omezení: [backend/schema.sql](backend/schema.sql).
+- PK = primární klíč, FK = cizí klíč, UQ = unikátní omezení, NN = NOT NULL.
+- Typy modelu: int = INTEGER/SERIAL, varchar = VARCHAR, bool = BOOLEAN, date = DATE, datetime = TIMESTAMP WITH TIME ZONE, decimal = NUMERIC; opakované dny používají INTEGER[].
 
-### users
+| Tabulka | Účel | Primární klíč a vazby |
+| --- | --- | --- |
+| users | Účty a role | PK id |
+| qualifications | Kvalifikace | PK id |
+| planning_periods | Období a uzávěrka | PK month |
+| employees | Profesní údaje zaměstnance | PK user_id; user_id → users.id |
+| settings | Základní nastavení | PK id; qualification_id → qualifications.id |
+| generation_jobs | Běhy generování a zmrazené vstupy | PK id; period_month → planning_periods.month, created_by → users.id |
+| auth_sessions | Přístupové tokeny | PK token_hash; user_id → users.id |
+| refresh_tokens | Obnovovací tokeny | PK token_hash; user_id → users.id |
+| coverage_profiles | Obsazení podle dne a typu směny | PK day_kind, shift_type; qualification_id → qualifications.id |
+| employee_qualifications | Kvalifikace zaměstnanců | PK employee_id, qualification_id; employee_id → employees.user_id, qualification_id → qualifications.id |
+| employee_links | Stálá pravidla spolupráce | PK employee_id, colleague_id; employee_id → employees.user_id, colleague_id → employees.user_id |
+| requests | Dostupnost, dovolená a preference | PK id; employee_id → employees.user_id, colleague_id → employees.user_id, reviewed_by → users.id |
+| generation_workers | Stavy výpočetních procesů | PK id; job_id → generation_jobs.id |
+| schedules | Návrhy a zveřejněné rozpisy | PK id; period_month → planning_periods.month, job_id → generation_jobs.id, created_by → users.id, published_by → users.id |
+| limit_rules | Globální a individuální limity | PK id; employee_id → employees.user_id |
+| cooperation_rules | Časová pravidla spolupráce | PK id; employee_id → employees.user_id |
+| shifts | Denní a noční směny | PK id; schedule_id → schedules.id |
+| cooperation_members | Členové požadované spolupráce | PK rule_id, colleague_id; rule_id → cooperation_rules.id, colleague_id → employees.user_id |
+| assignments | Přiřazení zaměstnanců | PK id; shift_id → shifts.id, employee_id → employees.user_id, assigned_by → users.id |
+| swaps | Žádosti o výměnu | PK id; sender_id → employees.user_id, offered_shift_id → shifts.id |
+| swap_candidates | Příjemci a konkrétní nabízené protisměny | PK id; swap_id → swaps.id, recipient_id → employees.user_id, target_shift_id → shifts.id |
 
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| email | VARCHAR(254) NN |
-| password_hash | VARCHAR(255) NN |
-| full_name | VARCHAR(150) NN |
-| role | VARCHAR(20) DEFAULT 'staff' NN |
-| is_active | BOOLEAN DEFAULT true NN |
-| created_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
+### Integritní omezení
 
-- CHECK (role IN ('staff', 'manager')).
-- UQ index uq_users_email_lower: (lower(email)).
-
-### qualifications
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| name | VARCHAR(150) NN |
-| UNIQUE | (name) |
-
-- CHECK (length(btrim(name)) > 0).
-
-### planning_periods
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| month | DATE NN; PK |
-| cutoff_date | DATE NN |
-| from_date | DATE |
-| to_date | DATE |
-| is_selected | BOOLEAN DEFAULT false NN |
-| created_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
-
-- CHECK ((from_date IS NULL AND to_date IS NULL) OR (from_date IS NOT NULL AND to_date IS NOT NULL AND from_date <= to_date AND to_date - from_date < 366 AND date_trunc('month', from_date)::date = month)).
-- CHECK (EXTRACT(DAY FROM month) = 1).
-- CHECK (cutoff_date <= COALESCE(from_date, month)).
-- UQ index uq_planning_periods_selected: (is_selected) WHERE is_selected.
-
-### employees
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| user_id | INTEGER NN; PK, FK → users.id |
-| profession | VARCHAR(100) NN |
-| profession_type | VARCHAR(10) NN |
-| min_shifts | INTEGER |
-| max_shifts | INTEGER |
-| max_hours | NUMERIC(6, 2) |
-
-- CHECK (profession_type IN ('doctor', 'nurse')).
-- CHECK (min_shifts >= 0 AND max_shifts >= 0 AND max_hours >= 0).
-- CHECK (min_shifts <= max_shifts).
-
-### settings
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | INTEGER DEFAULT '1' NN; PK |
-| day_total | INTEGER NN |
-| night_total | INTEGER NN |
-| day_doctors | INTEGER NN |
-| night_doctors | INTEGER NN |
-| day_nurses | INTEGER NN |
-| night_nurses | INTEGER NN |
-| cutoff_days | INTEGER NN |
-| coverage | VARCHAR(8) NN |
-| limit_scope | VARCHAR(6) NN |
-| min_day | INTEGER NN |
-| max_day | INTEGER NN |
-| min_night | INTEGER NN |
-| max_night | INTEGER NN |
-| min_total | INTEGER NN |
-| max_total | INTEGER NN |
-| max_hours | NUMERIC(6, 2) NN |
-| max_consecutive_days | INTEGER NN |
-| max_consecutive_nights | INTEGER NN |
-| rest_enabled | BOOLEAN NN |
-| rest_hours | NUMERIC(5, 2) NN |
-| no_double | BOOLEAN NN |
-| no_day_after_night | BOOLEAN NN |
-| qualification_id | INTEGER; FK → qualifications.id |
-| qualification_day | INTEGER NN |
-| qualification_night | INTEGER NN |
-| updated_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
-
-- CHECK (id = 1).
-- CHECK (coverage IN ('weekdays', 'weekends')).
-- CHECK (limit_scope IN ('week', 'period')).
-- CHECK (day_total BETWEEN 0 AND 100 AND night_total BETWEEN 0 AND 100 AND day_doctors BETWEEN 0 AND 100 AND night_doctors BETWEEN 0 AND 100 AND day_nurses BETWEEN 0 AND 100 AND night_nurses BETWEEN 0 AND 100).
-- CHECK (cutoff_days BETWEEN 0 AND 60).
-- CHECK (min_day BETWEEN 0 AND 31 AND max_day BETWEEN min_day AND 31 AND min_night BETWEEN 0 AND 31 AND max_night BETWEEN min_night AND 31 AND min_total BETWEEN 0 AND 62 AND max_total BETWEEN min_total AND 62).
-- CHECK (max_hours BETWEEN 0 AND 744).
-- CHECK (max_consecutive_days BETWEEN 1 AND 31 AND max_consecutive_nights BETWEEN 1 AND 31).
-- CHECK (rest_hours BETWEEN 0 AND 72 AND (NOT rest_enabled OR rest_hours >= 12)).
-- CHECK (qualification_day BETWEEN 0 AND 100 AND qualification_night BETWEEN 0 AND 100).
-- CHECK (qualification_id IS NOT NULL OR (qualification_day = 0 AND qualification_night = 0)).
-
-### generation_jobs
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| period_month | DATE NN; FK → planning_periods.month |
-| created_by | INTEGER NN; FK → users.id |
-| mode | VARCHAR(10) NN |
-| processes | INTEGER NN |
-| solution_limit | INTEGER |
-| timeout_seconds | INTEGER |
-| status | VARCHAR(10) DEFAULT 'running' NN |
-| stale | BOOLEAN DEFAULT false NN |
-| input_snapshot | JSONB NN |
-| reason | TEXT |
-| elapsed_ms | BIGINT DEFAULT '0' NN |
-| resumed_at | TIMESTAMP WITH TIME ZONE |
-| started_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
-| finished_at | TIMESTAMP WITH TIME ZONE |
-
-- CHECK (mode IN ('UNLIMITED', 'LIMIT', 'TIMEOUT')).
-- CHECK (processes BETWEEN 1 AND 32).
-- CHECK ((mode = 'UNLIMITED' AND solution_limit IS NULL AND timeout_seconds IS NULL) OR (mode = 'LIMIT' AND solution_limit IS NOT NULL AND solution_limit BETWEEN 1 AND 100 AND timeout_seconds IS NULL) OR (mode = 'TIMEOUT' AND timeout_seconds IS NOT NULL AND timeout_seconds BETWEEN 1 AND 3600 AND solution_limit IS NULL)).
-- CHECK (status IN ('running', 'paused', 'completed', 'stopped', 'failed')).
-- CHECK (jsonb_typeof(input_snapshot) = 'object').
-- CHECK (elapsed_ms >= 0).
-- CHECK (finished_at IS NULL OR finished_at >= started_at).
-- UQ index uq_generation_jobs_active: ((true)) WHERE status IN ('running', 'paused').
-
-### auth_sessions
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| token_hash | VARCHAR(64) NN; PK |
-| user_id | INTEGER NN; FK → users.id |
-| csrf_hash | VARCHAR(64) NN |
-| credential_hash | VARCHAR(64) NN |
-| created_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
-| expires_at | TIMESTAMP WITH TIME ZONE NN |
-
-- CHECK (expires_at > created_at).
-
-### refresh_tokens
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| token_hash | VARCHAR(64) NN; PK |
-| family_id | VARCHAR(32) NN |
-| user_id | INTEGER NN; FK → users.id |
-| access_token_hash | VARCHAR(64) NN |
-| csrf_hash | VARCHAR(64) NN |
-| credential_hash | VARCHAR(64) NN |
-| created_at | TIMESTAMP WITH TIME ZONE NN |
-| expires_at | TIMESTAMP WITH TIME ZONE NN |
-| used_at | TIMESTAMP WITH TIME ZONE |
-
-- CHECK (expires_at > created_at).
-- CHECK (used_at IS NULL OR used_at >= created_at).
-- UQ index uq_refresh_tokens_active_family: (family_id) WHERE used_at IS NULL.
-
-### coverage_profiles
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| day_kind | VARCHAR(8) NN; PK |
-| shift_type | VARCHAR(5) NN; PK |
-| total | INTEGER NN |
-| doctors | INTEGER NN |
-| nurses | INTEGER NN |
-| qualification_id | INTEGER; FK → qualifications.id |
-| qualification_count | INTEGER DEFAULT '0' NN |
-
-- CHECK (day_kind IN ('weekdays', 'weekends') AND shift_type IN ('day', 'night')).
-- CHECK (total BETWEEN 0 AND 100 AND doctors >= 0 AND nurses >= 0 AND doctors + nurses <= total AND qualification_count BETWEEN 0 AND total AND qualification_count + nurses <= total).
-- CHECK (qualification_id IS NOT NULL OR qualification_count = 0).
-
-### employee_qualifications
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| employee_id | INTEGER NN; PK, FK → employees.user_id |
-| qualification_id | INTEGER NN; PK, FK → qualifications.id |
-
-
-### employee_links
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| employee_id | INTEGER NN; PK, FK → employees.user_id |
-| colleague_id | INTEGER NN; PK, FK → employees.user_id |
-| relation_type | VARCHAR(8) NN |
-
-- CHECK (employee_id <> colleague_id).
-- CHECK (relation_type IN ('blocked', 'required')).
-
-### requests
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| employee_id | INTEGER NN; FK → employees.user_id |
-| kind | VARCHAR(20) NN |
-| from_date | DATE NN |
-| to_date | DATE NN |
-| shift_type | VARCHAR(5) DEFAULT 'both' NN |
-| status | VARCHAR(8) DEFAULT 'draft' NN |
-| colleague_id | INTEGER; FK → employees.user_id |
-| recurring | BOOLEAN DEFAULT false NN |
-| recurring_days | INTEGER[] DEFAULT '{}'::integer[] NN |
-| reviewed_by | INTEGER; FK → users.id |
-| reviewed_at | TIMESTAMP WITH TIME ZONE |
-| submitted_at | TIMESTAMP WITH TIME ZONE |
-| created_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
-| updated_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
-
-- CHECK (kind IN ('vacation', 'available', 'unavailable', 'prefer_day', 'prefer_night', 'prefer_colleague')).
-- CHECK (from_date <= to_date).
-- CHECK (shift_type IN ('day', 'night', 'both')).
-- CHECK (status IN ('draft', 'pending', 'recorded', 'approved', 'rejected')).
-- CHECK ((kind = 'prefer_colleague' AND colleague_id IS NOT NULL) OR (kind <> 'prefer_colleague' AND colleague_id IS NULL)).
-- CHECK (colleague_id IS NULL OR colleague_id <> employee_id).
-- CHECK (array_position(recurring_days, NULL) IS NULL AND recurring_days <@ ARRAY[0, 1, 2, 3, 4, 5, 6]::integer[]).
-- CHECK ((recurring AND cardinality(recurring_days) > 0) OR (NOT recurring AND cardinality(recurring_days) = 0)).
-
-### generation_workers
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| job_id | INTEGER NN; FK → generation_jobs.id |
-| worker_no | INTEGER NN |
-| status | VARCHAR(12) DEFAULT 'queued' NN |
-| found | INTEGER DEFAULT '0' NN |
-
-- UNIQUE (job_id, worker_no).
-- CHECK (worker_no BETWEEN 1 AND 32).
-- CHECK (status IN ('queued', 'running', 'paused', 'completed', 'stopped', 'failed')).
-- CHECK (found >= 0).
-
-### schedules
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| period_month | DATE NN; FK → planning_periods.month |
-| job_id | INTEGER; FK → generation_jobs.id |
-| name | VARCHAR(150) NN |
-| status | VARCHAR(9) DEFAULT 'draft' NN |
-| created_by | INTEGER NN; FK → users.id |
-| published_by | INTEGER; FK → users.id |
-| created_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
-| published_at | TIMESTAMP WITH TIME ZONE |
-
-- CHECK (length(btrim(name)) > 0).
-- CHECK (status IN ('draft', 'published')).
-- CHECK ((status = 'draft' AND published_by IS NULL AND published_at IS NULL) OR (status = 'published' AND published_by IS NOT NULL AND published_at IS NOT NULL)).
-- CHECK (published_at IS NULL OR published_at >= created_at).
-- UQ index uq_schedules_published_period: (period_month) WHERE status = 'published'.
-
-### limit_rules
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| employee_id | INTEGER; FK → employees.user_id |
-| scope | VARCHAR(6) NN |
-| from_date | DATE |
-| to_date | DATE |
-| min_day | INTEGER |
-| max_day | INTEGER |
-| min_night | INTEGER |
-| max_night | INTEGER |
-| min_total | INTEGER |
-| max_total | INTEGER |
-| max_consecutive_days | INTEGER |
-| max_consecutive_nights | INTEGER |
-| max_hours | NUMERIC(8, 2) |
-| rest_hours | NUMERIC(8, 2) |
-| rest_enabled | BOOLEAN |
-| no_double | BOOLEAN |
-| no_day_after_night | BOOLEAN |
-
-- CHECK (scope IN ('week', 'period')).
-- CHECK ((from_date IS NULL AND to_date IS NULL) OR (from_date IS NOT NULL AND to_date IS NOT NULL AND from_date <= to_date)).
-- CHECK (min_day >= 0 AND max_day >= 0 AND min_night >= 0 AND max_night >= 0 AND min_total >= 0 AND max_total >= 0 AND max_hours >= 0).
-- CHECK (min_day <= max_day AND min_night <= max_night AND min_total <= max_total).
-- CHECK (COALESCE(min_day, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(max_day, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(min_night, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(max_night, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(min_total, 0) <= CASE WHEN scope = 'week' THEN 14 ELSE 732 END AND COALESCE(max_total, 0) <= CASE WHEN scope = 'week' THEN 14 ELSE 732 END AND COALESCE(max_hours, 0) <= CASE WHEN scope = 'week' THEN 168 ELSE 8784 END).
-- CHECK (max_consecutive_days BETWEEN 1 AND 366 AND max_consecutive_nights BETWEEN 1 AND 366).
-- CHECK (rest_hours BETWEEN 0 AND 72 AND (rest_enabled IS NOT TRUE OR (rest_hours IS NOT NULL AND rest_hours >= 12))).
-
-### cooperation_rules
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| employee_id | INTEGER NN; FK → employees.user_id |
-| relation_type | VARCHAR(8) NN |
-| enabled | BOOLEAN DEFAULT true NN |
-| from_date | DATE |
-| to_date | DATE |
-| shift_type | VARCHAR(5) DEFAULT 'both' NN |
-| weekdays_mask | INTEGER DEFAULT '127' NN |
-
-- CHECK (relation_type IN ('blocked', 'required') AND shift_type IN ('day', 'night', 'both')).
-- CHECK (weekdays_mask BETWEEN 1 AND 127).
-- CHECK ((from_date IS NULL AND to_date IS NULL) OR (from_date IS NOT NULL AND to_date IS NOT NULL AND from_date <= to_date)).
-- CHECK (enabled OR from_date IS NOT NULL).
-
-### shifts
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| schedule_id | INTEGER NN; FK → schedules.id |
-| shift_date | DATE NN |
-| type | VARCHAR(5) NN |
-
-- UNIQUE (schedule_id, shift_date, type).
-- CHECK (type IN ('day', 'night')).
-
-### cooperation_members
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| rule_id | INTEGER NN; PK, FK → cooperation_rules.id ON DELETE CASCADE |
-| colleague_id | INTEGER NN; PK, FK → employees.user_id |
-
-
-### assignments
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| shift_id | INTEGER NN; FK → shifts.id |
-| employee_id | INTEGER NN; FK → employees.user_id |
-| assigned_by | INTEGER NN; FK → users.id |
-| created_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
-
-- UNIQUE (shift_id, employee_id).
-
-### swaps
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| sender_id | INTEGER NN; FK → employees.user_id |
-| offered_shift_id | INTEGER NN; FK → shifts.id |
-| status | VARCHAR(9) DEFAULT 'pending' NN |
-| created_at | TIMESTAMP WITH TIME ZONE DEFAULT now() NN |
-| resolved_at | TIMESTAMP WITH TIME ZONE |
-
-- CHECK (status IN ('pending', 'accepted', 'rejected', 'cancelled')).
-- CHECK ((status = 'pending' AND resolved_at IS NULL) OR (status <> 'pending' AND resolved_at IS NOT NULL)).
-- CHECK (resolved_at IS NULL OR resolved_at >= created_at).
-
-### swap_candidates
-
-| Atribut | Typ, výchozí hodnota, klíče |
-| --- | --- |
-| id | SERIAL NN; PK |
-| swap_id | INTEGER NN; FK → swaps.id |
-| position | INTEGER NN |
-| recipient_id | INTEGER NN; FK → employees.user_id |
-| target_shift_id | INTEGER NN; FK → shifts.id |
-| status | VARCHAR(9) DEFAULT 'pending' NN |
-| responded_at | TIMESTAMP WITH TIME ZONE |
-
-- UNIQUE (swap_id, recipient_id).
-- UNIQUE (swap_id, position).
-- CHECK (position >= 0).
-- CHECK (status IN ('pending', 'accepted', 'rejected', 'cancelled')).
-- CHECK (status NOT IN ('accepted', 'rejected') OR responded_at IS NOT NULL).
-- CHECK (status <> 'pending' OR responded_at IS NULL).
-- UQ index uq_swap_candidates_accepted: (swap_id) WHERE status = 'accepted'.
+- FK vyžadují existující účet, zaměstnance, období, rozpis, směnu a související pravidla. Členové pravidla spolupráce se mažou s pravidlem.
+- UQ: e-mail bez rozlišení velikosti písmen, název kvalifikace, číslo procesu v běhu, datum a typ směny v rozpisu, zaměstnanec ve směně, příjemce a pořadí kandidáta výměny.
+- Částečné UQ indexy: jedno vybrané období, jeden aktivní výpočet, jeden zveřejněný rozpis na období, jeden nepoužitý obnovovací token v rodině a jeden přijatý kandidát výměny.
+- CHECK: povolené role, profese a stavy; nezáporné počty, minima nejvýše maxima, limity procesů a režimů, odpočinek při zapnutí nejméně 12 hodin.
+- CHECK: začátek měsíce, správné pořadí dat, období nejvýše 366 dní, uzávěrka nejpozději na začátku období, čas ukončení nejdříve po vytvoření.
+- CHECK: profesní a kvalifikační minima nepřekračují obsazení; opakované dny jsou 0–6; spolupracující zaměstnanci se liší; stavy zveřejnění a vyřízení odpovídají časovým údajům.
+- Výměna a přiřazení se potvrzují v jedné transakci. Řádkové a advisory zámky chrání souběžné změny; aplikace znovu kontroluje plánovací pravidla.
 
 ## 5. Konfigurace
 
@@ -564,6 +220,7 @@
 
 - Vedení se přihlásí, uloží nastavení a vybere období.
 - Vedení vytvoří zaměstnance, profese, kvalifikace a případné výjimky.
+- Zaměstnanec vidí vlastní profil, profesi a kvalifikace. U kolegů vidí pouze jména v rozpisu a ve výměnách; vedení vidí profesní údaje všech zaměstnanců.
 - Zaměstnanec zadá a odešle vlastní dostupnost, dovolenou a preference před uzávěrkou.
 - Vedení zvolí režim a počet procesů, výpočet spustí; může jej pozastavit, obnovit nebo zastavit.
 - Běh používá zmrazený vstup; změna nastavení jej označí jako zastaralý. Restart zastaví běh a spustí nový s aktuálními daty.
@@ -659,9 +316,10 @@ location /smeny/ {
 - Router odstraní prefix /smeny/ před předáním na 8085. Frontend proto servíruje soubory z kořene, ale sestavení používá base=/smeny/ a API /smeny/api.
 - Frontend předává /api a /logs backendu na loopbacku. Proxy zachovává HTTPS, přepisuje cestu obnovovací cookie a adresy přesměrování pod /smeny/.
 - docker-compose.vps.yml se používá samostatně. name: smeny odděluje kontejnery a datové svazky od ostatních projektů.
-- Diagram nasazení: [vykreslené schéma v jednotném PDF](PLANOVANI_SMEN_DOKUMENTACE.pdf#page=30).
 
 ### Síť a data
+
+- Síťové schéma: prohlížeč → HTTPS 443 → školní proxy → router 8080 → Nginx 127.0.0.1:8085 → FastAPI 127.0.0.1:18085 → PostgreSQL 127.0.0.1:55435.
 
 | Spojení | Adresa / rozsah | Port |
 | --- | --- | --- |
@@ -696,14 +354,13 @@ docker compose -f docker-compose.vps.yml down --timeout 20
 - Vývojový Compose: docker compose down --timeout 20.
 - Compose ukončí všechny tři kontejnery i jejich procesy a vlákna. Backend při ukončení volá processes.shutdown; init sbírá potomky, po limitu Docker zbývající procesy ukončí.
 - Datové svazky se zachovají; nepoužívat down -v pro běžné vypnutí.
-- Zastavení generování ani odhlášení neukončuje celou aplikaci. Samostatné tlačítko pro vypnutí celé sestavy v UI není implementováno.
+- Zastavení generování ani odhlášení neukončuje celou aplikaci; použít uvedený skript nebo Compose příkaz.
 
 ## 10. Právní a licenční aspekty
 
 - Školní projekt; pro vlastní aplikační kód není udělena samostatná veřejná licence.
 - Převzaté knihovny zůstávají v samostatných balíčcích. Zachovat jejich licenční texty a autorská oznámení při další distribuci.
 - React, Vite, Tailwind a většina knihoven: MIT; Uvicorn a Starlette: BSD-3-Clause; psycopg: LGPL-3.0-only; PostgreSQL: PostgreSQL License; Nginx: BSD-2-Clause.
-- Licence hero.png a části dodané grafiky: neuvedena.
 - Osobní údaje: jméno, e-mail, profese, kvalifikace a dostupnost. Používat školní/fiktivní data; neukládat zdravotní údaje pacientů.
 - U reálného provozu musí správce určit účel, oprávnění, dobu uchování a pravidla nakládání s daty a exporty.
 - .env, hesla a tokeny nepatří do repozitáře; exporty a logy mohou obsahovat osobní/provozní údaje.
@@ -717,10 +374,10 @@ docker compose -f docker-compose.vps.yml down --timeout 20
 | b1c2183 | 1. 1. 2027 | Obnovení nastavení vedení a validace plánování. |
 | 2030d75 | 1. 1. 2027 | Automatický výběr kapacity a dynamické rozdělování práce. |
 | 29acea7 | 1. 1. 2027 | Úpravy komentářů a dokumentace. |
-| Příprava odevzdání | 1. 1. 2027 | Jedno README, finální PDF, úklid a konfigurace Debian VPS pod /smeny. |
+| Příprava odevzdání | 1. 1. 2027 | Jedno README, finální PDF a konfigurace Debian VPS pod /smeny. |
+| Dokončení | 2. 1. 2027 | Ochrana profesních údajů a úklid sestavení, prostředí a cache. |
 
 - Frontend package.json uvádí 0.0.0; backend nemá samostatnou vydanou verzi.
-- Viditelnost profesních údajů: personál dostává profesi a kvalifikace kolegů; není plně sladěna s dokumentem oprávnění.
 - Chybí vypnutí celé sestavy z UI; použít stop.ps1 nebo Compose down.
 - Běží jeden API worker. Více workerů/instancí vyžaduje společnou správu výpočtů a sdílené omezení přihlašování.
 - Hledání je kombinatorické. Zaparkované procesy nepoužívají CPU pro hledání, ale ponechávají cache v RAM.
@@ -741,6 +398,11 @@ docker compose -f docker-compose.vps.yml down --timeout 20
 - Neuložené období: nejprve uložit nastavení a vybrat období. Pro jiné období se nezakládají náhradní demo data.
 
 ## 12. Testování
+
+- Provedená lokální HTTP kontrola: 15 samostatných uživatelů; přihlášení, načtení workspace, uložení vlastního požadavku, obnova relace a odhlášení.
+- Výsledek: 315 API a 30 frontend požadavků, 15 správně uložených soukromých požadavků, bez neočekávaných chyb.
+- Při souběhu 15 uživatelů: 95 % načtení workspace do 187 ms, maximum 203 ms.
+- Prostředí kontroly: jeden Uvicorn worker, PostgreSQL v odděleném dočasném schématu a vývojový frontend Vite.
 
 | Oblast | Postup | Výsledek |
 | --- | --- | --- |

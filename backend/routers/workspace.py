@@ -43,7 +43,10 @@ def workspace(user: CurrentUser, db: DbSession):
                 # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
                 "employees": [
                     # - model_dump(): prevede model na slovnik pythonu
-                    PublicEmployeeResponse.model_validate(p.model_dump())
+                    PublicEmployeeResponse.model_validate(p.model_dump(
+                        exclude={"profession", "profession_type", "qualifications"}
+                        if p.id != str(user.id) else set()
+                    ))
                     # - update: nove hodnoty kopirovaneho modelu
                     for p in result.employees
                 ],

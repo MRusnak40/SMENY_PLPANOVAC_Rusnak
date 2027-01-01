@@ -12,9 +12,9 @@ import {
 
 
 // ****************************************************************************
-// *** vlastni [v02.07] | profesni profil, castecne splneno ***
+// *** vlastni [v02.07] | profesni profil ***
 // - profil zobrazuje profesi a kvalifikace.
-// - otevreny nesoulad: personal se muze dostat i k profesnim udajum kolegu; viz requirements_review.md.
+// - profesni udaje vidi vlastnik uctu a vedeni.
 // ****************************************************************************
 
 export function ProfilePage({
@@ -26,12 +26,12 @@ export function ProfilePage({
   onReport,
   onLogout,
 }) {
+  const own = user.id === id
   const person =
     id === user.id
       ? { ...user, ...data.employees.find((p) => p.id === id) }
       : data.employees.find((p) => p.id === id)
   if (!person) return <Empty title="Profil nenalezen" />
-  const own = user.id === id
   const requests = data.requests.filter(
     (r) => r.employeeId === id && r.type === 'Dovolená',
   )
