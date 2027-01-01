@@ -51,6 +51,22 @@ from logging_config import configure_logging
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging()
+    # - Recover interrupted jobs before serving requests.
+    from database import get_db
+    from sqlalchemy import inspect
+    from services import generation, data as business_data
+    provider = app.dependency_overrides.get(get_db, get_db)
+    resource = provider()
+    try:
+        db = next(resource)
+        if inspect(db.get_bind()).has_table("generation_jobs"):
+            business_data.lock_inputs(db)
+            generation.recover_jobs(db)
+            db.commit()
+    except SQLAlchemyError:
+        logging.getLogger(__name__).warning("Generation recovery unavailable; database is not ready")
+    finally:
+        resource.close()
     # - Write an informational log message.
     logging.getLogger(__name__).info("Application started")
     # - Handle expected operation failures.
@@ -58,6 +74,9 @@ async def lifespan(app: FastAPI):
         # - Provide resource until caller finishes.
         yield
     finally:
+        # - Join all calculation child processes.
+        from services.processes import shutdown
+        shutdown()
         # - Write an informational log message.
         logging.getLogger(__name__).info("Application stopped")
 

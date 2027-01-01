@@ -1,6 +1,5 @@
-"""Pure solution search to implement from one immutable generation input snapshot."""
+"""Pure solution search from one immutable generation input snapshot."""
 # - Inputs: Supplied by calling router.
-# - NotImplementedError: Unfinished operation returns HTTP 501.
 
 # - Specialized collection types.
 from collections.abc import Iterator
@@ -14,7 +13,7 @@ CandidateSchedule = dict[tuple[date, Literal["day", "night"]], list[int]]
 
 
 # === Method: generate_schedules ===
-# Unfinished: produces valid schedules from one unchanged planning input snapshot.
+# produces valid schedules from one unchanged planning input snapshot.
 # Input snapshot: Generation inputs from calling service.
 # Returns: Iterator[CandidateSchedule].
 def generate_schedules(snapshot: dict[str, Any]) -> Iterator[CandidateSchedule]:
@@ -23,5 +22,6 @@ def generate_schedules(snapshot: dict[str, Any]) -> Iterator[CandidateSchedule]:
     Use employee IDs and (date, shift type) keys. Persistence assigns database
     schedule/shift IDs later. Do not mutate the snapshot or return demo fixtures.
     """
-    # - Stop: service implementation still missing.
-    raise NotImplementedError("services.solver.generate_schedules")
+    # - Apply validated business operation.
+    from services.rules import search
+    yield from search(snapshot)

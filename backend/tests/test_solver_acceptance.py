@@ -311,6 +311,61 @@ class SolverAcceptanceTests(unittest.TestCase):
 
 
 # - Run only when launched directly.
+    # === Method: test_temporary_block_suspension_is_symmetric ===
+    # Checks that either endpoint can suspend a standing symmetric block.
+    # Input self: Test instance from unittest.
+    def test_temporary_block_suspension_is_symmetric(self):
+        self.snapshot["settings"].update(dayTotal=2, nightTotal=0)
+        self.snapshot["employees"][0]["blockedIds"] = ["2"]
+        self.snapshot["employees"][1]["cooperationRules"] = [dict(
+            relationType="blocked", colleagueIds=["1"], enabled=False,
+            **{"from": "2027-02-01", "to": "2027-02-01"})]
+        self.assertEqual(len(self.solve()), 1)
+
+    # === Method: test_dated_availability_overrides_repeated_unavailability ===
+    # Checks that a specific allowed day overrides a standing repeated restriction.
+    # Input self: Test instance from unittest.
+    def test_dated_availability_overrides_repeated_unavailability(self):
+        self.snapshot["requests"] = [
+            dict(employeeId="1", type="Nedostupnost", status="recorded", shiftType="both",
+                 recurring=True, recurringDays=[0], **{"from": "2027-02-01", "to": "2027-02-28"}),
+            dict(employeeId="1", type="Dostupnost", status="pending", shiftType="day",
+                 recurring=False, **{"from": "2027-02-01", "to": "2027-02-01"}),
+        ]
+        self.assertEqual(len(self.solve()), 2)
+
+    # === Method: test_disjoint_partitions_cover_the_same_solution_set ===
+    # Checks that partitioning neither duplicates nor loses valid solutions.
+    # Input self: Test instance from unittest.
+    def test_disjoint_partitions_cover_the_same_solution_set(self):
+        from services.rules import search
+        partitions = [list(search(self.snapshot, (index, 3))) for index in range(3)]
+        results = [item for partition in partitions for item in partition]
+        self.assertEqual(len(results), 4)
+        signatures = {repr(sorted((key, tuple(ids)) for key, ids in result.items())) for result in results}
+        self.assertEqual(len(signatures), 4)
+
+    # === Method: test_scope_only_rule_disables_numeric_limits ===
+    # Checks that global null values disable numbers while explicit employee zero survives.
+    # Input self: Test instance from unittest.
+    def test_scope_only_rule_disables_numeric_limits(self):
+        self.snapshot["settings"].update(maxHours=0, limitRules=[dict(scope="week")])
+        self.assertEqual(len(self.solve()), 4)
+        self.snapshot["employees"][0]["maxHours"] = 0
+        self.assertEqual(len(self.solve()), 1)
+
+
+    # === Method: test_disabled_global_numbers_include_consecutive_limits ===
+    # Checks that scope-only global rules also disable numeric consecutive limits.
+    # Input self: Test instance from unittest.
+    def test_disabled_global_numbers_include_consecutive_limits(self):
+        self.snapshot["dates"] = ["2027-02-01", "2027-02-02", "2027-02-03"]
+        self.snapshot["period"]["to"] = "2027-02-03"
+        self.snapshot["employees"] = [employee("1")]
+        self.snapshot["settings"].update(nightTotal=0, maxConsecutiveDays=1, limitRules=[dict(scope="week")])
+        self.assertEqual(len(self.solve()), 1)
+
+
 if __name__ == "__main__":
     # - Run tests when launched directly.
     unittest.main()

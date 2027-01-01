@@ -1,6 +1,6 @@
 # Hospital shift planning
 
-The project contains an interactive React/Vite frontend styled with Tailwind CSS, a FastAPI HTTP API with SQLAlchemy models and server-side sessions, and PostgreSQL 17. Docker Compose runs them as three separate services. Business operations remain exercises in `backend/services/`. Project specifications and the source wireframe are in `DESCRIPTION/`.
+The project contains an interactive React/Vite frontend styled with Tailwind CSS, a FastAPI HTTP API with SQLAlchemy models and server-side sessions, and PostgreSQL 17. Docker Compose runs them as three separate services. Database-backed business operations and real multiprocessing search are implemented in `backend/services/`. Project specifications and the source wireframe are in `DESCRIPTION/`.
 
 ## Project structure
 
@@ -14,7 +14,7 @@ backend/
   dockerfile          Python 3.12 image running Uvicorn with reload
   main.py             FastAPI application, router registration, and HTTP guards
   routers/            Authentication and typed business API endpoints
-  services/           Business-layer exercises; unimplemented functions return 501
+  services/           Business operations, shared rules, and spawned search workers
   schemas.py          Validated API inputs and response DTOs
   security.py         Password hashing, session tokens, cookies, and revocation
   init_db.py          Explicit creation of missing tables
@@ -109,15 +109,16 @@ The backend receives `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWOR
 The frontend and Compose now default to the real API. Use an account created in
 PostgreSQL to sign in. The application preserves a successful login even when
 workspace loading fails: it shows retry/logout controls and a management log
-link. `backend/services/workspace.py` must be implemented before real working
-data and the normal application screens can load. Other business operations
-also remain service exercises and return 501.
+link. Workspace loads actual database records with role-based privacy. On a new
+installation, management first saves settings and selects a planning period.
+Until selection, the next calendar month is shown as a closed, unsaved preview;
+no settings, requests, employees, or schedules are seeded or substituted.
 
 Standalone demo mode remains available for host UI development by explicitly
 setting `VITE_DATA_SOURCE=demo`. Its sample accounts use `demo123`, changes reset
 on reload, and generation is a visual simulation. Compose selects API mode.
 
-The backend exposes the routes in the [API contract](frontend/API.md), including working login, rotating access/refresh tokens, current-account lookup, and logout. Business endpoints validate inputs and enforce access boundaries, then call functions in `backend/services/`. Those functions deliberately return HTTP 501 until implemented. Start with [the service exercises](backend/services/README.md) and `workspace.get_workspace`, which blocks rendering in API mode while unfinished.
+The backend exposes the routes in the [API contract](frontend/API.md), including login, rotating access/refresh tokens, current-account lookup, and logout. Business endpoints validate inputs and enforce access boundaries before calling database-backed services. See [business services](backend/services/README.md) for rule policies, transactions, and process ownership.
 
 Compose selects `VITE_DATA_SOURCE=api`, `VITE_API_BASE_URL=/api` and the Vite proxy target `http://backend:8000`; host development keeps `http://127.0.0.1:8000`. Polling is enabled in Compose for Windows bind mounts, following [Vite's file-watching configuration](https://vite.dev/config/server-options#server-watch). The HTTP adapter sends session cookies and CSRF headers and restores authentication after reload. Access tokens last 5 minutes by default; refresh tokens rotate without extending the original 7-day login deadline. A protected request that receives 401 is refreshed and retried once. API mode still requires implemented services. Vite environment variables are public browser configuration; never put database credentials in them. Local Compose explicitly permits loopback HTTP cookies; HTTPS deployment must set `SESSION_COOKIE_SECURE=true` and the real `APP_ALLOWED_ORIGINS`.
 
@@ -181,15 +182,17 @@ From the root with backend dependencies installed:
 From `frontend`, run `npm test`, `npm run test:ui`, `npm run lint`, and `npm run build`.
 The UI tests reuse Vite and Node's test runner without a new dependency. Backend
 checks cover HTTP roles, CSRF, tokens, schemas, configuration and isolated database
-constraints. Solver acceptance tests explicitly skip while services raise
-`NotImplementedError`; their expected solutions are not claimed as verified.
-Real parallel execution, timeouts, worker recovery and atomic exchanges still
-require implemented services and live PostgreSQL checks.
+constraints. Solver acceptance tests enumerate actual solutions. PostgreSQL
+integration tests exercise real spawned workers, complete enumeration, LIMIT,
+TIMEOUT, pause/resume/stop, process failure, launch failure, HTTP CRUD and atomic
+exchanges. A coordinator thread writes results; CPU search runs in separate
+spawned processes with distinct PIDs and disjoint search partitions.
 
-Five PostgreSQL acceptance tests are opt-in via `TEST_DATABASE_URL` pointing to
+PostgreSQL acceptance tests are opt-in via `TEST_DATABASE_URL` pointing to
 a disposable test database. Each uses its own temporary schema. Without this
-explicit configuration they are skipped; they have not been run against live
-PostgreSQL. Do not use the application database as a test database.
+explicit configuration they are skipped. They have been run successfully against
+a separate disposable PostgreSQL 17 database in Docker. Do not use the application
+database as a test database. Execution on the school PC remains a separate check.
 
 The checked-in `backend/schema.sql` creates a fresh PostgreSQL schema in a
 transaction. Regenerate it with `python init_db.py --sql` inside the configured

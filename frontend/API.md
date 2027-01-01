@@ -1,6 +1,6 @@
 # Frontend API contract
 
-This contract is used by `src/services/api.js`. Its routes, schemas, authentication and authorization boundary are implemented in `backend/routers/`. Business operations delegate to the exercises in `backend/services/` and return HTTP 501 until the corresponding function is implemented. All JSON field names below use camelCase.
+This contract is used by `src/services/api.js`. Its routes, schemas, authentication and authorization boundary are implemented in `backend/routers/`. Business operations delegate to implemented database-backed services in `backend/services/`. Generation uses real spawned processes. All JSON field names below use camelCase.
 
 ## Current implementation
 
@@ -17,12 +17,11 @@ for any separate authentication mechanism. All responses have `Cache-Control: no
 Run `init_db.py` with the flag enabled to create the separate optional table.
 Disable the flag and run `python dev_login.py --purge` to remove its copies.
 
-Login, token refresh, current-account lookup and logout are implemented. The other routes have
-validated inputs, access guards and typed response contracts. Complete
-`backend/services/workspace.py` first to load real working data. Login is handled
-separately: the signed-in state survives workspace failures and offers retry and
-logout. A 501 workspace response is shown as pending server functionality, not
-as invalid credentials. No fixture workspace is substituted.
+Authentication and business routes are implemented with validated inputs, access
+guards, typed responses and actual database operations. Login is handled separately:
+the signed-in state survives workspace failures and offers retry and logout.
+No fixture workspace is substituted. Missing initial settings remain null;
+the UI offers a settings form and a closed, unsaved next-month planning preview.
 
 Access and refresh tokens are random opaque values, not JWTs. Only their SHA-256
 digests are stored in `auth_sessions` and `refresh_tokens`. Access tokens expire

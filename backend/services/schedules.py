@@ -1,25 +1,35 @@
-"""Schedule publication logic to implement."""
-# - Inputs: Supplied by calling router.
-# - NotImplementedError: Unfinished operation returns HTTP 501.
-
-# - Database models, sessions, and queries.
+"""Publishing uses the same planning rules as generation and exchanges."""
+from datetime import UTC, datetime
+from fastapi import HTTPException
+from sqlalchemy import select, update
+from models import Schedule, User
 from sqlalchemy.orm import Session
-
-# - Project database table classes.
-from models import User
+from services import data as shared, planning
 
 
 # === Method: publish_schedule ===
-# Unfinished: publishes the selected schedule after the required validation.
-# Input db: Open session passed by caller.
-# Input schedule_id: Record ID supplied by caller.
-# Input actor: Authenticated account from calling router.
-# Returns: None.
+# Validates and publishes one schedule as the selected period's only publication.
+# Inputs db/schedule_id/actor: Session, URL identifier, manager account.
 def publish_schedule(db: Session, schedule_id: int, actor: User) -> None:
-    """Lock the period, validate against CURRENT planning rules and publish once.
-
-    Demote the old published alternative and clear its publication metadata;
-    set the chosen row's status/published_by/published_at in the same commit.
-    """
-    # - Stop: service implementation still missing.
-    raise NotImplementedError("services.schedules.publish_schedule")
+    # - Require an active manager account.
+    shared.manager(actor)
+    # - Serialize mutations before validating inputs.
+    shared.lock_inputs(db)
+    # - Selected database record.
+    row = db.scalar(select(Schedule).where(Schedule.id == schedule_id).with_for_update().execution_options(populate_existing=True))
+    # - Check whether data is missing.
+    if row is None:
+        # - Reject invalid operation or input.
+        raise HTTPException(404, "Rozpis nebyl nalezen.")
+    # - Apply all current schedule rules.
+    planning.validate_schedule(db, schedule_id)
+    # - Execute prepared SQL statement.
+    db.execute(update(Schedule).where(Schedule.period_month == row.period_month, Schedule.id != row.id,
+                                     Schedule.status == "published").values(status="draft", published_by=None, published_at=None))
+    # - Release the previous unique publication.
+    db.flush()
+    row.status, row.published_by, row.published_at = "published", actor.id, datetime.now(UTC)
+    # - Mark active calculation inputs stale.
+    shared.stale(db)
+    # - Commit all related changes together.
+    db.commit()

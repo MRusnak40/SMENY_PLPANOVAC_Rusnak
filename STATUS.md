@@ -23,18 +23,20 @@
 - Live logs implemented.
 - Database upgrade applied.
 - Solver tests prepared.
+- Business services implemented.
+- Shared schedule rules implemented.
+- Real spawned multiprocessing implemented.
+- Atomic exchanges verified on PostgreSQL.
+- Process lifecycle and failure tests passing.
+- Python source annotated for students.
 
 ## Current
 
-- Implementing business services.
+- Final assignment and integration verification.
 
 ## Pending
 
-- Business services pending.
-- Scheduling engine pending.
-- Business integration unverified.
-- Solver tests skipped.
-- Parallel execution unverified.
 - Submission documentation pending.
-- Cutoff recalculation undecided.
-- Request enforcement undecided.
+- Full interactive browser walkthrough pending.
+- Execution on the school PC unverified.
+- Large real-world search performance unmeasured.

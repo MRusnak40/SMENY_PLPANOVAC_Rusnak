@@ -1724,7 +1724,9 @@ class ApiTests(unittest.TestCase):
         # - Sign in through test helper.
         self.login()
         # - Operation output for further checks.
-        result = self.client.get("/api/workspace")
+        # - Test exception mapping, not service incompleteness.
+        with patch.object(workspace, "get_workspace", side_effect=NotImplementedError("services.workspace.get_workspace")):
+            result = self.client.get("/api/workspace")
         # - Compare actual and expected values.
         self.assertEqual(result.status_code, 501)
         # - Require expected item or text.
@@ -1971,14 +1973,11 @@ class ApiTests(unittest.TestCase):
             422,
         )
         # - Compare actual and expected values.
-        self.assertEqual(
-            self.client.post(
-                # - json: JSON request body.
-                # - headers: Request or response metadata.
-                "/api/employees", json=body, headers=self.csrf()
-            ).status_code,
-            501,
-        )
+        # - Valid input reaches implemented service.
+        with patch.object(employees, "create_employee", return_value=employee_fixture()) as operation:
+            response = self.client.post("/api/employees", json=body, headers=self.csrf())
+        self.assertEqual(response.status_code, 201)
+        operation.assert_called_once()
 
     # === Method: test_login_throttle ===
     # Checks this behavior: login throttle.
