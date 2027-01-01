@@ -1,170 +1,191 @@
-"""HTTP/session configuration. HTTP cookies are allowed only on loopback origins."""
-# - CSRF: Prevent unwanted authenticated changes.
-# - CORS: Browser cross-origin access rules.
-# - Origin: Scheme, hostname, optional port.
-# - Environment: Variables passed by Compose/terminal.
-# - tuple[str, ...]: Any-length tuple of strings.
+"""nastaveni http a prihlasovacich relaci. nesifrovane http cookie jsou povoleny jen pro mistni adresy."""
+# - csrf: brani nechtenym zmenam pod prihlasenym uctem
+# - cors: pravidla pristupu z jineho webu
+# - puvod stranky: protokol, adresa a pripadny port
+# - prostredi: promenne z compose nebo terminalu
+# - tuple[str, ...]: libovolne dlouha n-tice textu
 
-# - Operating system and environment helpers.
+# - prace se systemem a prostredim
 import os
-# - Automatic configuration class initialization helpers.
+# - automaticke vytvoreni konfiguracni tridy
 from dataclasses import dataclass
-# - URL parsing helpers.
+# - rozebrani webove adresy
 from urllib.parse import urlsplit
 
 
 # === Class: ApiConfig ===
-# Stores API settings and checks their values after creation.
+# uchovava nastaveni api a po vytvoreni overi jeho hodnoty.
 @dataclass(frozen=True)
 class ApiConfig:
-    # - Require HTTPS for cookies.
+    # - cookie vyzaduje sifrovane https
     cookie_secure: bool = True
-    # - Enable optional test account picker.
+    # - zapne vyber vyvojoveho uctu
     dev_account_picker: bool = False
-    # - Access token lifetime in seconds.
+    # - platnost pristupoveho tokenu v sekundach
     access_ttl_seconds: int = 300
-    # - Login lifetime in seconds.
+    # - platnost prihlaseni v sekundach
     refresh_ttl_seconds: int = 604800
-    # - Trusted request page origins.
+    # - povolene adresy zdrojovych stranek
     allowed_origins: tuple[str, ...] = (
-        # - Frontend: Localhost on port 5173.
+        # - frontend: mistni pocitac, port 5173
         "http://localhost:5173",
-        # - Frontend: IPv4 loopback, port 5173.
+        # - frontend: mistni adresa ipv4, port 5173
         "http://127.0.0.1:5173",
-        # - Backend: Localhost on port 8000.
+        # - backend: mistni pocitac, port 8000
         "http://localhost:8000",
-        # - Backend: IPv4 loopback, port 8000.
+        # - backend: mistni adresa ipv4, port 8000
         "http://127.0.0.1:8000",
     )
 
     # === Method: __post_init__ ===
-    # Checks the settings after Python creates this configuration object.
-    # Input self: Current instance created by Python.
-    # Returns: None.
+    # overi nastaveni pote, co python vytvori tento objekt konfigurace.
+    # vstup self: aktualni instance vytvorena pythonem
+    # vraci: zadna navratova hodnota
     def __post_init__(self) -> None:
-        # - Require 60..3600 seconds access lifetime.
+        # - platnost pristupu 60 az 3600 sekund
         if not 60 <= self.access_ttl_seconds <= 3600:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("ACCESS_TOKEN_TTL_SECONDS must be between 60 and 3600.")
-        # - Require longer, bounded refresh lifetime.
+        # - obnovovaci token musi platit dele
         if not self.access_ttl_seconds < self.refresh_ttl_seconds <= 2592000:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError(
+                # - text chybove zpravy pro tuto podminku
                 "Refresh lifetime must exceed access lifetime and be at most 30 days."
             )
-        # - Require one configured trusted origin.
+        # - vyzaduje alespon jednu povolenou adresu
         if not self.allowed_origins:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("At least one APP_ALLOWED_ORIGINS entry is required.")
-        # - Process each item or condition.
+        # - projde jednotlive polozky nebo podminky
         for origin in self.allowed_origins:
-            # - Validated input or parsed URL.
+            # - overeny vstup nebo rozebrana adresa
             parsed = urlsplit(origin)
-            # - Reject origin credentials and paths.
+            # - odmitne prihlasovaci udaje a cestu v adrese
             if (
+                # - povoli jen protokol http nebo https
                 parsed.scheme not in {"http", "https"}
+                # - nebo chybi adresa serveru
                 or not parsed.hostname
+                # - nebo adresa obsahuje prihlasovaci jmeno
                 or parsed.username
+                # - nebo adresa obsahuje heslo
                 or parsed.password
+                # - nebo adresa obsahuje cestu za serverem
                 or parsed.path
+                # - nebo adresa obsahuje parametry dotazu
                 or parsed.query
+                # - nebo adresa obsahuje kotvu za mrizkou
                 or parsed.fragment
             ):
-                # - Reject values breaking this rule.
+                # - odmitne hodnoty porusujici pravidlo
                 raise ValueError(
+                    # - text chybove zpravy pro tuto podminku
                     "Allowed origins must be HTTP(S) origins without paths."
                 )
-            # - Apply configured HTTPS-only cookie policy.
+            # - uplatni pozadavek na https cookie
             if not self.cookie_secure and parsed.hostname not in {
+                # - textovy nazev tohoto pocitace
                 "localhost",
+                # - mistni adresa tohoto pocitace v ipv4
                 "127.0.0.1",
+                # - mistni adresa tohoto pocitace v ipv6
                 "::1",
             }:
-                # - Reject values breaking this rule.
+                # - odmitne hodnoty porusujici pravidlo
                 raise ValueError(
+                    # - text chybove zpravy pro tuto podminku
                     "Cookies without Secure are allowed only on loopback origins."
                 )
 
     # === Method: session_cookie ===
-    # Returns the access cookie name used by older calling code.
-    # Input self: Current instance created by Python.
-    # Returns: str.
-    # - Read method like an attribute.
+    # vrati nazev pristupove cookie pouzivany starsim volajicim kodem.
+    # vstup self: aktualni instance vytvorena pythonem
+    # vraci: textova hodnota
+    # - metoda se cte jako vlastnost
     @property
     def session_cookie(self) -> str:
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return self.access_cookie
 
     # === Method: access_cookie ===
-    # Returns the access cookie name for HTTP or HTTPS.
-    # Input self: Current instance created by Python.
-    # Returns: str.
-    # - Read method like an attribute.
+    # vrati nazev pristupove cookie pro http nebo https.
+    # vstup self: aktualni instance vytvorena pythonem
+    # vraci: textova hodnota
+    # - metoda se cte jako vlastnost
     @property
     def access_cookie(self) -> str:
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return "__Host-shift_access" if self.cookie_secure else "shift_access"
 
     # === Method: refresh_cookie ===
-    # Returns the refresh cookie name for HTTP or HTTPS.
-    # Input self: Current instance created by Python.
-    # Returns: str.
-    # - Read method like an attribute.
+    # vrati nazev obnovovaci cookie pro http nebo https.
+    # vstup self: aktualni instance vytvorena pythonem
+    # vraci: textova hodnota
+    # - metoda se cte jako vlastnost
     @property
     def refresh_cookie(self) -> str:
-        # A refresh cookie is sent only to authentication endpoints.
-        # - Return the computed result.
+        # obnovovaci cookie prohlizec posila pouze prihlasovacim endpointum.
+        # - vrati vypocitanou hodnotu
         return "__Secure-shift_refresh" if self.cookie_secure else "shift_refresh"
 
     # === Method: csrf_cookie ===
-    # Returns the CSRF cookie name for HTTP or HTTPS.
-    # Input self: Current instance created by Python.
-    # Returns: str.
-    # - Read method like an attribute.
+    # vrati nazev csrf cookie pro http nebo https.
+    # vstup self: aktualni instance vytvorena pythonem
+    # vraci: textova hodnota
+    # - metoda se cte jako vlastnost
     @property
     def csrf_cookie(self) -> str:
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return "__Host-shift_csrf" if self.cookie_secure else "shift_csrf"
 
 
 # === Method: load_config ===
-# Reads environment variables and builds the API settings.
-# Inputs: No arguments from caller.
-# Returns: ApiConfig.
+# nacte promenne prostredi a sestavi nastaveni api.
+# vstupy: volajici nepredava zadne argumenty
+# vraci: objekt nastaveni api
 def load_config() -> ApiConfig:
-    # - Send cookie over HTTPS only.
+    # - cookie se posila jen pres https
     secure = os.getenv("SESSION_COOKIE_SECURE", "true").lower()
-    # - Require true or false text.
+    # - prijme pouze text true nebo false
     if secure not in {"true", "false"}:
-        # - Reject values breaking this rule.
+        # - odmitne hodnoty porusujici pravidlo
         raise ValueError("SESSION_COOKIE_SECURE must be true or false.")
+    # - nacte prepinac vyvojovych uctu z prostredi
     picker = os.getenv("DEV_ACCOUNT_PICKER", "false").lower()
-    # - Require true or false text.
+    # - prijme pouze text true nebo false
     if picker not in {"true", "false"}:
-        # - Reject values breaking this rule.
+        # - odmitne hodnoty porusujici pravidlo
         raise ValueError("DEV_ACCOUNT_PICKER must be true or false.")
+    # - nacte povolene zdrojove adresy z prostredi
     raw = os.getenv("APP_ALLOWED_ORIGINS")
+    # - oddeli adresy carkou; jinak pouzije vychozi
     origins = (
+        # - textova hodnota zapsana primo v kodu
         tuple(item.strip().rstrip("/") for item in raw.split(",") if item.strip())
+        # - prednost maji vylozene zadane adresy
         if raw is not None
+        # - jinak pouzije vychozi adresy konfigurace
         else ApiConfig.allowed_origins
     )
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return ApiConfig(
-        # - cookie_secure: Require HTTPS for cookies.
+        # - cookie_secure: cookie vyzaduje sifrovane https
         cookie_secure=secure == "true",
-        # - dev_account_picker: Enable optional test account picker.
+        # - dev_account_picker: zapne vyber vyvojoveho uctu
         dev_account_picker=picker == "true",
-        # - access_ttl_seconds: Access token lifetime in seconds.
-        # - int(): Convert to whole number.
+        # - access_ttl_seconds: platnost pristupoveho tokenu v sekundach
+        # - int(): prevede hodnotu na cele cislo
         access_ttl_seconds=int(
+            # - nacte promennou prostredi nebo vychozi hodnotu
             os.getenv(
+                # - textova hodnota zapsana primo v kodu
                 "ACCESS_TOKEN_TTL_SECONDS", os.getenv("SESSION_TTL_SECONDS", "300")
             )
         ),
-        # - refresh_ttl_seconds: Login lifetime in seconds.
-        # - int(): Convert to whole number.
+        # - refresh_ttl_seconds: platnost prihlaseni v sekundach
+        # - int(): prevede hodnotu na cele cislo
         refresh_ttl_seconds=int(os.getenv("REFRESH_TOKEN_TTL_SECONDS", "604800")),
-        # - allowed_origins: Trusted request page origins.
+        # - allowed_origins: povolene adresy zdrojovych stranek
         allowed_origins=origins,
     )

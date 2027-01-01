@@ -1,774 +1,863 @@
-"""Executable input/configuration checks for DESCRIPTION sections 2, 4, 6, 9, 13."""
-# - Inputs: Artificial values from tests.
-# - self: Test instance created by unittest.
-# - fixtures: Shared data from fixtures.py.
-# - patch: Temporary method or value replacement.
-# - Assertions: Actual value, then expected value.
+"""spustitelne kontroly vstupu a konfigurace podle casti 2, 4, 6, 9 a 13 zadani."""
+# - vstupy: umela data z testu
+# - self: testovaci instance vytvorena knihovnou unittest
+# - fixtures: sdilena data ze souboru fixtures.py
+# - patch: docasna nahrada metody nebo hodnoty
+# - kontroly: skutecna a pote ocekavana hodnota
 
-# - Python import path helpers.
+# - pomocne funkce cest importu pythonu
 import sys
-# - Operating system and environment helpers.
+# - prace se systemem a prostredim
 import os
-# - Python test framework and replacements.
+# - testovaci knihovna pythonu a nahrady
 import unittest
-# - Python log messages and writers.
+# - zpravy a zapisovace logu pythonu
 import logging
-# - Automatically cleaned temporary test folders.
+# - docasne testovaci slozky s automatickym uklidem
 import tempfile
-# - Calendar dates, timestamps, and durations.
+# - datumy, casove udaje a delky
 from datetime import date
-# - Filesystem path objects.
+# - objekty cest k souborum
 from pathlib import Path
-# - Python test framework and replacements.
+# - testovaci knihovna pythonu a nahrady
 from unittest.mock import MagicMock, patch
 
-# - Set isolated test database configuration.
+# - nastavi oddelenou testovaci databazi
 os.environ.update(
+    # - db_user: testovaci uzivatel databaze
+    # - db_password: testovaci heslo databaze
+    # - db_host: testovaci adresa databazoveho serveru
+    # - db_port: testovaci port databazoveho serveru
+    # - db_name: nazev oddelene testovaci databaze
     DB_USER="test", DB_PASSWORD="test", DB_HOST="127.0.0.1", DB_PORT="1", DB_NAME="test"
 )
-# - Make backend modules importable here.
-# - Read and validate URL identifier.
+# - umozni zde importovat moduly backendu
+# - nacte a overi identifikator z adresy
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-# - Input validation and schema helpers.
+# - pomocne funkce validace a schemat
 from pydantic import ValidationError
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import create_engine, event
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.exc import IntegrityError
-# - Project database connection and sessions.
+# - pripojeni a relace projektove databaze
 from database import Base
-# - Table creation and SQL export.
+# - vytvoreni tabulek a export sql
 from init_db import schema_sql
-# - Shared planning rule validation schemas.
+# - sdilena schemata pravidel planovani
 from planning_schemas import CooperationRuleInput, CoverageProfileInput, LimitRuleInput
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import (
+    # - schema vsech vstupu noveho zamestnance
     EmployeeCreate,
+    # - schema castecne aktualizace zamestnance
     EmployeePatch,
+    # - schema voleb spusteni generovani
     GenerationStart,
+    # - schema vyberu mesice a obdobi
     PlanningInput,
+    # - schema vytvoreni pozadavku zamestnance
     RequestCreate,
+    # - schema castecne aktualizace pozadavku
     RequestPatch,
+    # - schema konfigurace planovani
     SettingsPayload,
+    # - schema zmeny prirazeni smeny
     ShiftUpdate,
+    # - schema nove nabidky vymeny
     SwapCreate,
 )
-# - Interactive manager account creation.
+# - interaktivni vytvoreni uctu vedouciho
 import create_manager
-# - Additive database schema upgrade.
+# - doplneni databazoveho schematu migraci
 import migrate_db
-# - Shared persistent logging setup.
+# - sdilene nastaveni trvalych logu
 import logging_config
-# - Artificial data from tests/fixtures.py.
+# - umela data ze souboru tests/fixtures.py
 from fixtures import settings
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import (
+    # - model prihlasovaciho uctu
     User,
+    # - model osobnich udaju zamestnance
     Employee,
+    # - model pojmenovane kvalifikace
     Qualification,
+    # - model pozadovaneho obsazeni smeny
     CoverageProfile,
+    # - model globalnich nebo osobnich limitu
     LimitRule,
+    # - model pokrocileho pravidla spoluprace
     CooperationRule,
+    # - model kolegy v pravidle spoluprace
     CooperationMember,
 )
 
 
 # === Class: RequirementsTests ===
-# Groups tests that Python unittest discovers and runs.
+# sdruzuje testy, ktere knihovna unittest vyhleda a spusti.
 class RequirementsTests(unittest.TestCase):
     # === Method: test_staffing_has_four_independent_profiles ===
-    # Checks this behavior: staffing has four independent profiles.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi ctyri nezavisle profily obsazeni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staffing_has_four_independent_profiles(self):
-        # - Test-defined staffing profile combinations.
-        # - Comprehension: Build collection using loop.
+        # - kombinace profilu obsazeni urcene testem
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         profiles = [
+            # - vytvori slovnik klicu a hodnot
             dict(
-                # - dayKind: Weekday or weekend category.
+                # - daykind: pracovni den nebo vikend
                 dayKind=d,
-                # - shiftType: Day, night, or both.
+                # - shifttype: denni, nocni nebo oba typy
                 shiftType=s,
-                # - total: Required total staffing.
+                # - total: pozadovany celkovy pocet pracovniku
                 total=2 if d == "weekdays" else 1,
-                # - doctors=1: Required doctor count.
+                # - doctors=1: pozadovany pocet lekaru
                 doctors=1,
-                # - nurses=0: Required nurse count.
+                # - nurses=0: pozadovany pocet sester
                 nurses=0,
             )
+            # - textova hodnota zapsana primo v kodu
             for d in ("weekdays", "weekends")
+            # - textova hodnota zapsana primo v kodu
             for s in ("day", "night")
         ]
-        # - Validated input or parsed URL.
+        # - overeny vstup nebo rozebrana adresa
         parsed = SettingsPayload.model_validate(
-            # - **mapping: Merge existing dictionary values.
+            # - **mapping: slouci existujici hodnoty slovniku
             {**settings(), "coverageProfiles": profiles}
         )
-        # - Compare actual and expected values.
-        # - Comprehension: Build collection using loop.
+        # - porovna skutecnou a ocekavanou hodnotu
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         self.assertEqual([p.total for p in parsed.coverage_profiles], [2, 2, 1, 1])
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for invalid in (profiles[:3], [profiles[0]] * 4):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.assertRaises(ValidationError):
-                # - Validate input using Pydantic schema.
+                # - overi vstup pomoci schematu pydantic
                 SettingsPayload.model_validate(
-                    # - **mapping: Merge existing dictionary values.
+                    # - **mapping: slouci existujici hodnoty slovniku
                     {**settings(), "coverageProfiles": invalid}
                 )
 
     # === Method: test_staffing_rejects_impossible_profession_and_qualification_counts ===
-    # Checks this behavior: staffing rejects impossible profession and qualification counts.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odmitnuti nemoznych poctu profesi a kvalifikaci v obsazeni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staffing_rejects_impossible_profession_and_qualification_counts(self):
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for changes in (
-            # - doctors=2: Required doctor count.
-            # - nurses=1: Required nurse count.
+            # - doctors=2: pozadovany pocet lekaru
+            # - nurses=1: pozadovany pocet sester
             dict(doctors=2, nurses=1),
-            # - qualificationCount=3: Required qualified doctor count.
-            # - qualification='ICU': Required qualification name.
+            # - qualificationcount=3: pozadovany pocet kvalifikovanych lekaru
+            # - qualification='icu': nazev pozadovane kvalifikace
             dict(qualificationCount=3, qualification="ICU"),
-            # - qualificationCount=1: Required qualified doctor count.
+            # - qualificationcount=1: pozadovany pocet kvalifikovanych lekaru
             dict(qualificationCount=1),
         ):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.subTest(changes=changes), self.assertRaises(ValidationError):
-                # - Validate input using Pydantic schema.
+                # - overi vstup pomoci schematu pydantic
                 CoverageProfileInput.model_validate(
-                    # - **mapping: Merge existing dictionary values.
+                    # - **mapping: slouci existujici hodnoty slovniku
                     {
-                        # - dayKind: Weekday or weekend category.
+                        # - daykind: pracovni den nebo vikend
                         "dayKind": "weekends",
-                        # - shiftType: Day, night, or both.
+                        # - shifttype: denni, nocni nebo oba typy
                         "shiftType": "night",
-                        # - total: Required total staffing.
+                        # - total: pozadovany celkovy pocet pracovniku
                         "total": 2,
-                        # - doctors: Required doctor count.
+                        # - doctors: pozadovany pocet lekaru
                         "doctors": 0,
-                        # - nurses: Required nurse count.
+                        # - nurses: pozadovany pocet sester
                         "nurses": 0,
+                        # - rozbali vybrane zmeny testovacich dat
                         **changes,
                     }
                 )
 
     # === Method: test_week_and_period_limits_coexist ===
-    # Checks this behavior: week and period limits coexist.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi soubezne tydenni limity a limity obdobi.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_week_and_period_limits_coexist(self):
-        # - Input or response data.
+        # - data vstupu nebo odpovedi
         data = SettingsPayload.model_validate(
-            # - **mapping: Merge existing dictionary values.
+            # - **mapping: slouci existujici hodnoty slovniku
             {
+                # - router ukladani nastaveni
                 **settings(),
-                # - limitRules: Advanced working limit rules.
+                # - limitrules: pokrocila pravidla pracovnich limitu
                 "limitRules": [
-                    # - scope='week': Weekly or period limits.
-                    # - minDay=1: Minimum day shift count.
-                    # - maxTotal=4: Maximum total shift count.
+                    # - scope='week': limity za tyden nebo obdobi
+                    # - minday=1: nejmensi pocet dennich smen
+                    # - maxtotal=4: nejvetsi celkovy pocet smen
                     dict(scope="week", minDay=1, maxTotal=4),
-                    # - scope='period': Weekly or period limits.
-                    # - minTotal=10: Minimum total shift count.
-                    # - maxTotal=20: Maximum total shift count.
+                    # - scope='period': limity za tyden nebo obdobi
+                    # - mintotal=10: nejmensi celkovy pocet smen
+                    # - maxtotal=20: nejvetsi celkovy pocet smen
                     dict(scope="period", minTotal=10, maxTotal=20),
                 ],
             }
         )
-        # - Compare actual and expected values.
-        # - Comprehension: Build collection using loop.
+        # - porovna skutecnou a ocekavanou hodnotu
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         self.assertEqual([r.scope for r in data.limit_rules], ["week", "period"])
 
     # === Method: test_weekly_limits_and_disabled_rules ===
-    # Checks this behavior: weekly limits and disabled rules.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi tydenni limity a vypnuta pravidla.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_weekly_limits_and_disabled_rules(self):
-        # - Require no stored value.
-        # - scope='week': Weekly or period limits.
+        # - vyzaduje chybejici ulozenou hodnotu
+        # - scope='week': limity za tyden nebo obdobi
         self.assertIsNone(LimitRuleInput(scope="week").max_total)
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for changes in (
-            # - maxDay=8: Maximum day shift count.
+            # - maxday=8: nejvetsi pocet dennich smen
             dict(maxDay=8),
-            # - maxTotal=15: Maximum total shift count.
+            # - maxtotal=15: nejvetsi celkovy pocet smen
             dict(maxTotal=15),
-            # - maxHours=169: Maximum working hours.
+            # - maxhours=169: nejvetsi pocet pracovnich hodin
             dict(maxHours=169),
-            # - minDay=3: Minimum day shift count.
-            # - maxDay=2: Maximum day shift count.
+            # - minday=3: nejmensi pocet dennich smen
+            # - maxday=2: nejvetsi pocet dennich smen
             dict(minDay=3, maxDay=2),
         ):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.subTest(changes=changes), self.assertRaises(ValidationError):
-                # - Validate input using Pydantic schema.
-                # - scope='week': Weekly or period limits.
-                # - **: Pass dictionary as named arguments.
+                # - overi vstup pomoci schematu pydantic
+                # - scope='week': limity za tyden nebo obdobi
+                # - **: rozbali slovnik na pojmenovane argumenty
                 LimitRuleInput.model_validate(dict(scope="week", **changes))
 
     # === Method: test_enabled_rest_requires_twelve_hours ===
-    # Checks this behavior: enabled rest requires twelve hours.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi minimalne dvanact hodin zapnuteho odpocinku.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_enabled_rest_requires_twelve_hours(self):
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for hours in (None, 0, 11.5):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.subTest(hours=hours), self.assertRaises(ValidationError):
-                # - scope='week': Weekly or period limits.
-                # - rest_enabled=True: Enable minimum rest rule.
-                # - rest_hours: Minimum rest in hours.
+                # - scope='week': limity za tyden nebo obdobi
+                # - rest_enabled=true: zapne pravidlo minimalniho odpocinku
+                # - rest_hours: minimalni odpocinek v hodinach
                 LimitRuleInput(scope="week", rest_enabled=True, rest_hours=hours)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - scope='week': Weekly or period limits.
-            # - rest_enabled=True: Enable minimum rest rule.
-            # - rest_hours=12: Minimum rest in hours.
+            # - scope='week': limity za tyden nebo obdobi
+            # - rest_enabled=true: zapne pravidlo minimalniho odpocinku
+            # - rest_hours=12: minimalni odpocinek v hodinach
             LimitRuleInput(scope="week", rest_enabled=True, rest_hours=12).rest_hours,
+            # - hodnota porovnavana v tomto overeni testu
             12,
         )
-        # - Require a false condition.
+        # - vyzaduje nepravdivou podminku
         self.assertFalse(
-            # - scope='week': Weekly or period limits.
-            # - rest_enabled=False: Enable minimum rest rule.
-            # - rest_hours=0: Minimum rest in hours.
+            # - scope='week': limity za tyden nebo obdobi
+            # - rest_enabled=false: zapne pravidlo minimalniho odpocinku
+            # - rest_hours=0: minimalni odpocinek v hodinach
             LimitRuleInput(scope="week", rest_enabled=False, rest_hours=0).rest_enabled
         )
 
     # === Method: test_dated_limits_reject_partial_or_reversed_intervals ===
-    # Checks this behavior: dated limits reject partial or reversed intervals.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odmitnuti neuplnych nebo obracenych dat limitu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_dated_limits_reject_partial_or_reversed_intervals(self):
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for changes in (
+            # - textova hodnota zapsana primo v kodu
             {"from": "2027-01-01"},
+            # - textova hodnota zapsana primo v kodu
             {"from": "2027-02-01", "to": "2027-01-01"},
         ):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.subTest(changes=changes), self.assertRaises(ValidationError):
-                # - Validate input using Pydantic schema.
-                # - **mapping: Merge existing dictionary values.
+                # - overi vstup pomoci schematu pydantic
+                # - **mapping: slouci existujici hodnoty slovniku
                 LimitRuleInput.model_validate({"scope": "period", **changes})
 
     # === Method: test_cooperation_any_of_group_and_bounded_suspension ===
-    # Checks this behavior: cooperation any of group and bounded suspension.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi skupinu alternativnich kolegu a casove omezene vypnuti vazby.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_cooperation_any_of_group_and_bounded_suspension(self):
-        # - Selected database record.
+        # - vybrany databazovy zaznam
         row = CooperationRuleInput.model_validate(
+            # - vytvori slovnik klicu a hodnot
             dict(
-                # - relationType='required': Blocked or required relation.
+                # - relationtype='required': zakazana nebo pozadovana spoluprace
                 relationType="required",
-                # - colleagueIds: Related employee identifiers.
+                # - colleagueids: identifikatory propojenych zamestnancu
                 colleagueIds=["2", "3"],
-                # - weekdays: Weekday numbers, Monday first.
+                # - weekdays: cisla dnu, pondeli je prvni
                 weekdays=[0, 4],
-                # - shiftType='night': Day, night, or both.
+                # - shifttype='night': denni, nocni nebo oba typy
                 shiftType="night",
             )
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(row.colleague_ids, ["2", "3"])
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for invalid in (
-            # - enabled=False: Rule activation or suspension.
+            # - enabled=false: zapnuti nebo docasne vypnuti pravidla
             dict(enabled=False),
-            # - colleagueIds: Related employee identifiers.
+            # - colleagueids: identifikatory propojenych zamestnancu
             dict(colleagueIds=["2", "2"]),
-            # - weekdays: Weekday numbers, Monday first.
+            # - weekdays: cisla dnu, pondeli je prvni
             dict(weekdays=[7]),
-            # - weekdays: Weekday numbers, Monday first.
+            # - weekdays: cisla dnu, pondeli je prvni
             dict(weekdays=[0, 0]),
         ):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
-                # - Validate input using Pydantic schema.
+                # - overi vstup pomoci schematu pydantic
                 CooperationRuleInput.model_validate(
-                    # - **mapping: Merge existing dictionary values.
+                    # - **mapping: slouci existujici hodnoty slovniku
                     {"relationType": "blocked", "colleagueIds": ["2"], **invalid}
                 )
 
     # === Method: test_individual_rules_are_not_discarded ===
-    # Checks this behavior: individual rules are not discarded.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi zachovani osobnich pravidel.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_individual_rules_are_not_discarded(self):
-        # - Selected database record.
+        # - vybrany databazovy zaznam
         row = EmployeePatch.model_validate(
+            # - vytvori slovnik klicu a hodnot
             dict(
-                # - limitRules: Advanced working limit rules.
+                # - limitrules: pokrocila pravidla pracovnich limitu
                 limitRules=[
-                    # - scope='week': Weekly or period limits.
-                    # - minDay=2: Minimum day shift count.
+                    # - scope='week': limity za tyden nebo obdobi
+                    # - minday=2: nejmensi pocet dennich smen
                     dict(scope="week", minDay=2),
-                    # - scope='period': Weekly or period limits.
-                    # - maxTotal=15: Maximum total shift count.
+                    # - scope='period': limity za tyden nebo obdobi
+                    # - maxtotal=15: nejvetsi celkovy pocet smen
                     dict(scope="period", maxTotal=15),
                 ],
-                # - cooperationRules: Advanced colleague relation rules.
+                # - cooperationrules: pokrocila pravidla vztahu s kolegy
                 cooperationRules=[
-                    # - relationType='required': Blocked or required relation.
-                    # - colleagueIds: Related employee identifiers.
+                    # - relationtype='required': zakazana nebo pozadovana spoluprace
+                    # - colleagueids: identifikatory propojenych zamestnancu
                     dict(relationType="required", colleagueIds=["3", "4"])
                 ],
             )
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(row.limit_rules), 2)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(row.cooperation_rules[0].colleague_ids), 2)
 
     # === Method: test_month_and_custom_period_cover_leap_year_and_year_boundary ===
-    # Checks this behavior: month and custom period cover leap year and year boundary.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi mesic a vlastni obdobi v prestupnem roce a pres prelom roku.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_month_and_custom_period_cover_leap_year_and_year_boundary(self):
-        # - Compare actual and expected values.
-        # - month='2028-02': Planning month key.
+        # - porovna skutecnou a ocekavanou hodnotu
+        # - month='2028-02': klic planovaneho mesice
         self.assertEqual(PlanningInput(month="2028-02").to_date, date(2028, 2, 29))
-        # - Selected database record.
+        # - vybrany databazovy zaznam
         row = PlanningInput.model_validate(
+            # - textova hodnota zapsana primo v kodu
             {"month": "2027-12", "from": "2027-12-29", "to": "2028-01-05"}
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(row.to_date, date(2028, 1, 5))
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for body in (
+            # - textova hodnota zapsana primo v kodu
             {"month": "0000-01"},
+            # - textova hodnota zapsana primo v kodu
             {"month": "2027-02", "from": "2027-03-01", "to": "2027-03-02"},
+            # - textova hodnota zapsana primo v kodu
             {"month": "2027-01", "from": "2027-01-01", "to": "2028-02-01"},
         ):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.subTest(body=body), self.assertRaises(ValidationError):
-                # - Validate input using Pydantic schema.
+                # - overi vstup pomoci schematu pydantic
                 PlanningInput.model_validate(body)
 
     # === Method: test_generation_modes_require_the_correct_parameter ===
-    # Checks this behavior: generation modes require the correct parameter.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi spravny povinny parametr rezimu generovani.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_generation_modes_require_the_correct_parameter(self):
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - month='2027-02': Planning month key.
-            # - processes=2: Requested worker process count.
-            # - mode='LIMIT': Processing or generation mode.
-            # - limit=1: Maximum requested solution count.
+            # - month='2027-02': klic planovaneho mesice
+            # - processes=2: pozadovany pocet pracovnich procesu
+            # - mode='limit': rezim zpracovani nebo generovani
+            # - limit=1: nejvyssi pozadovany pocet reseni
             GenerationStart(month="2027-02", processes=2, mode="LIMIT", limit=1).limit,
+            # - hodnota porovnavana v tomto overeni testu
             1,
         )
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for body in (
-            # - mode='LIMIT': Processing or generation mode.
+            # - mode='limit': rezim zpracovani nebo generovani
             dict(mode="LIMIT"),
-            # - mode='TIMEOUT': Processing or generation mode.
+            # - mode='timeout': rezim zpracovani nebo generovani
             dict(mode="TIMEOUT"),
-            # - mode='LIMIT': Processing or generation mode.
-            # - limit=0: Maximum requested solution count.
+            # - mode='limit': rezim zpracovani nebo generovani
+            # - limit=0: nejvyssi pozadovany pocet reseni
             dict(mode="LIMIT", limit=0),
-            # - mode='TIMEOUT': Processing or generation mode.
-            # - timeout=0: Generation time limit.
+            # - mode='timeout': rezim zpracovani nebo generovani
+            # - timeout=0: casovy limit generovani
             dict(mode="TIMEOUT", timeout=0),
         ):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.subTest(body=body), self.assertRaises(ValidationError):
-                # - month='2027-02': Planning month key.
-                # - processes=2: Requested worker process count.
-                # - **: Pass dictionary as named arguments.
+                # - month='2027-02': klic planovaneho mesice
+                # - processes=2: pozadovany pocet pracovnich procesu
+                # - **: rozbali slovnik na pojmenovane argumenty
                 GenerationStart(month="2027-02", processes=2, **body)
-        # - Operation output for further checks.
+        # - vysledek operace pro dalsi kontroly
         result = GenerationStart(
-            # - month='2027-02': Planning month key.
-            # - processes=1: Requested worker process count.
-            # - mode='UNLIMITED': Processing or generation mode.
-            # - limit=1: Maximum requested solution count.
-            # - timeout=1: Generation time limit.
+            # - month='2027-02': klic planovaneho mesice
+            # - processes=1: pozadovany pocet pracovnich procesu
+            # - mode='unlimited': rezim zpracovani nebo generovani
+            # - limit=1: nejvyssi pozadovany pocet reseni
+            # - timeout=1: casovy limit generovani
             month="2027-02", processes=1, mode="UNLIMITED", limit=1, timeout=1
         )
-        # - Require no stored value.
+        # - vyzaduje chybejici ulozenou hodnotu
         self.assertIsNone(result.limit)
-        # - Require no stored value.
+        # - vyzaduje chybejici ulozenou hodnotu
         self.assertIsNone(result.timeout)
 
     # === Method: test_recurring_availability_keeps_shift_permission_separate_from_preference ===
-    # Checks this behavior: recurring availability keeps shift permission separate from preference.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi oddeleni povoleni smeny od preference u opakovane dostupnosti.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_recurring_availability_keeps_shift_permission_separate_from_preference(
+        # - self: aktualni objekt; python jej doda pri volani metody
         self,
     ):
-        # - Selected database record.
+        # - vybrany databazovy zaznam
         row = RequestCreate.model_validate(
+            # - slovnik s pojmenovanymi hodnotami
             {
+                # - textova hodnota zapsana primo v kodu
                 "type": "Dostupnost",
-                # - from: Inclusive range start date.
+                # - from: prvni datum intervalu vcetne
                 "from": "2027-02-01",
-                # - to: Inclusive range end date.
+                # - to: posledni datum intervalu vcetne
                 "to": "2027-02-28",
-                # - shiftType: Day, night, or both.
+                # - shifttype: denni, nocni nebo oba typy
                 "shiftType": "night",
-                # - recurring: Repeat request by weekday.
+                # - recurring: opakuje pozadavek podle dne tydne
                 "recurring": True,
-                # - recurringDays: Repeated weekdays, Monday is zero.
+                # - recurringdays: opakovane dny, pondeli je nula
                 "recurringDays": [0, 2],
             }
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(row.request_type, "Dostupnost")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(row.recurring_days, [0, 2])
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(row.shift_type, "night")
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for days in ([], [1, 1], [7]):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.subTest(days=days), self.assertRaises(ValidationError):
-                # - Validate input using Pydantic schema.
+                # - overi vstup pomoci schematu pydantic
                 RequestCreate.model_validate(
-                    # - **mapping: Merge existing dictionary values.
-                    # - model_dump(): Convert model to Python dictionary.
+                    # - **mapping: slouci existujici hodnoty slovniku
+                    # - model_dump(): prevede model na slovnik pythonu
                     {**row.model_dump(by_alias=True), "recurringDays": days}
                 )
 
     # === Method: test_recorded_is_distinct_from_approved ===
-    # Checks this behavior: recorded is distinct from approved.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odlisnost evidovaneho a schvaleneho pozadavku.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_recorded_is_distinct_from_approved(self):
-        # - Request data or parsed response.
+        # - data pozadavku nebo rozebrana odpoved
         body = {"type": "Dovolená", "from": "2027-02-01", "to": "2027-02-02"}
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - **mapping: Merge existing dictionary values.
+            # - **mapping: slouci existujici hodnoty slovniku
             RequestCreate.model_validate({**body, "status": "recorded"}).status,
+            # - hodnota porovnavana v tomto overeni testu
             "recorded",
         )
-        # - Require different actual values.
+        # - vyzaduje rozdilne skutecne hodnoty
         self.assertNotEqual(
-            # - **mapping: Merge existing dictionary values.
+            # - **mapping: slouci existujici hodnoty slovniku
             RequestCreate.model_validate({**body, "status": "recorded"}).status,
+            # - hodnota porovnavana v tomto overeni testu
             "approved",
         )
 
     # === Method: test_partial_updates_preserve_omission_and_clear_overrides ===
-    # Checks this behavior: partial updates preserve omission and clear overrides.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi zachovani vynechanych poli a zruseni vyjimek pri castecne aktualizaci.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_partial_updates_preserve_omission_and_clear_overrides(self):
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - model_dump(): Convert model to Python dictionary.
+            # - model_dump(): prevede model na slovnik pythonu
             EmployeePatch.model_validate(
+                # - hodnota porovnavana v tomto overeni testu
                 {"minShifts": None, "password": ""}
+            # - exclude_unset: vynecha pole neposlana uzivatelem
             ).model_dump(exclude_unset=True),
+            # - hodnota porovnavana v tomto overeni testu
             {"min_shifts": None, "password": None},
         )
-        # - Expect and capture this exception.
+        # - ocekava a zachyti tuto vyjimku
         with self.assertRaises(ValidationError):
-            # - Validate input using Pydantic schema.
+            # - overi vstup pomoci schematu pydantic
             RequestPatch.model_validate({"from": None})
 
     # === Method: test_empty_shift_can_be_submitted_for_server_rule_validation ===
-    # Checks this behavior: empty shift can be submitted for server rule validation.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odeslani prazdne smeny k validaci serverem.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_empty_shift_can_be_submitted_for_server_rule_validation(self):
-        # - Compare actual and expected values.
-        # - employee_ids: Assigned employee identifiers.
+        # - porovna skutecnou a ocekavanou hodnotu
+        # - employee_ids: identifikatory prirazenych zamestnancu
         self.assertEqual(ShiftUpdate(employee_ids=[]).employee_ids, [])
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for ids in (["2", "2"], ["2147483648"], ["0"]):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with self.subTest(ids=ids), self.assertRaises(ValidationError):
-                # - employee_ids: Assigned employee identifiers.
+                # - employee_ids: identifikatory prirazenych zamestnancu
                 ShiftUpdate(employee_ids=ids)
 
     # === Method: test_swap_pairs_preserve_order_and_reject_duplicates ===
-    # Checks this behavior: swap pairs preserve order and reject duplicates.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi zachovani poradi dvojic vymeny a odmitnuti duplicit.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_swap_pairs_preserve_order_and_reject_duplicates(self):
-        # - Request data or parsed response.
+        # - data pozadavku nebo rozebrana odpoved
         body = dict(
-            # - offeredShiftId='1': Sender offered shift identifier.
+            # - offeredshiftid='1': identifikator nabizene smeny odesilatele
             offeredShiftId="1",
-            # - candidates: Recipient and target shift pairs.
+            # - candidates: dvojice prijemcu a cilovych smen
             candidates=[
-                # - employeeId='2': Employee account identifier.
-                # - shiftId='3': Related shift identifier.
+                # - employeeid='2': identifikator uctu zamestnance
+                # - shiftid='3': identifikator souvisejici smeny
                 dict(employeeId="2", shiftId="3"),
-                # - employeeId='4': Employee account identifier.
-                # - shiftId='5': Related shift identifier.
+                # - employeeid='4': identifikator uctu zamestnance
+                # - shiftid='5': identifikator souvisejici smeny
                 dict(employeeId="4", shiftId="5"),
             ],
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - Comprehension: Build collection using loop.
+            # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
             [p.employee_id for p in SwapCreate.model_validate(body).candidates],
+            # - hodnota porovnavana v tomto overeni testu
             ["2", "4"],
         )
-        # - Expect and capture this exception.
+        # - ocekava a zachyti tuto vyjimku
         with self.assertRaises(ValidationError):
-            # - Validate input using Pydantic schema.
+            # - overi vstup pomoci schematu pydantic
             SwapCreate.model_validate(
-                # - **mapping: Merge existing dictionary values.
+                # - **mapping: slouci existujici hodnoty slovniku
                 {**body, "candidates": [body["candidates"][0]] * 2}
             )
 
     # === Method: test_postgresql_schema_compiles_without_a_database ===
-    # Checks this behavior: PostgreSQL schema compiles without a database.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi sestaveni schematu postgresql bez databaze.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_postgresql_schema_compiles_without_a_database(self):
-        # - SQL text generated from models.
+        # - text sql vytvoreny z modelu
         sql = schema_sql()
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(Base.metadata.tables), 21)
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for name in (
+            # - textova hodnota zapsana primo v kodu
             "coverage_profiles",
+            # - textova hodnota zapsana primo v kodu
             "limit_rules",
+            # - textova hodnota zapsana primo v kodu
             "cooperation_rules",
+            # - textova hodnota zapsana primo v kodu
             "cooperation_members",
+            # - textova hodnota zapsana primo v kodu
             "refresh_tokens",
         ):
-            # - Require expected item or text.
+            # - vyzaduje ocekavanou polozku nebo text
             self.assertIn(f"CREATE TABLE {name}", sql)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("WHERE is_selected", sql)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("WHERE status = 'published'", sql)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("WHERE used_at IS NULL", sql)
-        # - Require a true condition.
+        # - vyzaduje pravdivou podminku
         self.assertTrue(sql.rstrip().endswith("COMMIT;"))
 
     # === Method: test_additive_migration_does_not_run_on_current_schema ===
-    # Checks this behavior: additive migration does not run on current schema.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze doplnujici migrace nic neprovadi na aktualnim schematu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_additive_migration_does_not_run_on_current_schema(self):
-        # - SQLAlchemy connection or test replacement.
+        # - pripojeni sqlalchemy nebo testovaci nahrada
         connection = MagicMock()
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with patch.object(migrate_db, "inspect") as inspect:
-            # - Replacement method return value.
-            # - Comprehension: Build collection using loop.
+            # - hodnota vracena nahradni metodou
+            # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
             inspect.return_value.get_columns.return_value = [
+                # - textova hodnota zapsana primo v kodu
                 {"name": n} for n in ("month", "from_date", "to_date", "is_selected")
             ]
-            # - Require a false condition.
+            # - vyzaduje nepravdivou podminku
             self.assertFalse(migrate_db.upgrade(connection))
-            # - Require no replacement calls.
+            # - vyzaduje zadna volani nahrady
             connection.exec_driver_sql.assert_not_called()
-            # - Replacement method return value.
+            # - hodnota vracena nahradni metodou
             inspect.return_value.get_columns.return_value = [{"name": "month"}]
-            # - Require a true condition.
+            # - vyzaduje pravdivou podminku
             self.assertTrue(migrate_db.upgrade(connection))
-            # - SQL captured by test replacement.
+            # - sql zachycene testovaci nahradou
             statement = connection.exec_driver_sql.call_args.args[0]
-            # - Require expected item or text.
+            # - vyzaduje ocekavanou polozku nebo text
             self.assertIn("ADD COLUMN IF NOT EXISTS", statement)
-            # - Reject unexpected item or text.
+            # - odmitne neocekavanou polozku nebo text
             self.assertNotIn("DROP TABLE", statement)
 
     # === Method: test_database_rejects_bad_limits_counts_and_missing_colleagues ===
-    # Checks this behavior: database rejects bad limits counts and missing colleagues.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi databazove odmitnuti chybnych limitu, poctu a chybejicich kolegu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_database_rejects_bad_limits_counts_and_missing_colleagues(self):
-        # - Database connection manager.
+        # - spravce pripojeni k databazi
         engine = create_engine("sqlite://")
 
         # === Method: functions ===
-        # Adds the SQL functions and foreign key checks required by SQLite tests.
-        # Input connection: Open connection supplied by SQLAlchemy.
-        # Input record: Connection record supplied by SQLAlchemy.
-        # - SQLAlchemy calls this event handler.
+        # prida sql funkce a kontroly cizich klicu potrebne pro testy sqlite.
+        # vstup connection: otevrene pripojeni dodane sqlalchemy
+        # vstup record: zaznam pripojeni dodany sqlalchemy
+        # - sqlalchemy zavola obsluhu teto udalosti
         @event.listens_for(engine, "connect")
         def functions(connection, record):
-            # - Register SQLite-compatible SQL helper.
-            # - lambda: Small unnamed callback function.
+            # - zaregistruje pomocnou sql funkci pro sqlite
+            # - lambda: kratka nepojmenovana pomocna funkce
             connection.create_function("btrim", 1, lambda s: s.strip())
-            # - Run the prepared SQL statement.
+            # - provede pripraveny sql prikaz
             connection.execute("PRAGMA foreign_keys = ON")
 
-        # - Selected SQLAlchemy table definitions.
-        # - Comprehension: Build collection using loop.
+        # - vybrane definice tabulek sqlalchemy
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         tables = [
+            # - definice databazove tabulky uvedeneho modelu
             m.__table__
+            # - cyklus dodava dalsi polozku vytvarene kolekce
             for m in (
+                # - model prihlasovaciho uctu
                 User,
+                # - model osobnich udaju zamestnance
                 Employee,
+                # - model pojmenovane kvalifikace
                 Qualification,
+                # - model pozadovaneho obsazeni smeny
                 CoverageProfile,
+                # - model globalnich nebo osobnich limitu
                 LimitRule,
+                # - model pokrocileho pravidla spoluprace
                 CooperationRule,
+                # - model kolegy v pravidle spoluprace
                 CooperationMember,
             )
         ]
-        # - Handle expected operation failures.
+        # - zachyti ocekavane chyby operace
         try:
-            # - Create missing model tables.
+            # - vytvori chybejici tabulky modelu
             Base.metadata.create_all(engine, tables=tables)
-            # - Input deliberately breaking a rule.
+            # - vstup zamerne porusujici pravidlo
             invalid = [
+                # - zacatek seskupenych hodnot n-tice
                 (
+                    # - definice databazove tabulky uvedeneho modelu
                     CoverageProfile.__table__,
+                    # - vytvori slovnik klicu a hodnot
                     dict(
-                        # - day_kind='weekdays': Weekday or weekend category.
+                        # - day_kind='weekdays': pracovni den nebo vikend
                         day_kind="weekdays",
-                        # - shift_type='day': Day, night, or both.
+                        # - shift_type='day': denni, nocni nebo oba typy
                         shift_type="day",
-                        # - total=2: Required total staffing.
+                        # - total=2: pozadovany celkovy pocet pracovniku
                         total=2,
-                        # - doctors=3: Required doctor count.
+                        # - doctors=3: pozadovany pocet lekaru
                         doctors=3,
-                        # - nurses=0: Required nurse count.
+                        # - nurses=0: pozadovany pocet sester
                         nurses=0,
                     ),
                 ),
-                # - scope='week': Weekly or period limits.
-                # - max_hours=169: Maximum working hours.
+                # - scope='week': limity za tyden nebo obdobi
+                # - max_hours=169: nejvetsi pocet pracovnich hodin
                 (LimitRule.__table__, dict(scope="week", max_hours=169)),
-                # - scope='week': Weekly or period limits.
-                # - min_day=3: Minimum day shift count.
-                # - max_day=2: Maximum day shift count.
+                # - scope='week': limity za tyden nebo obdobi
+                # - min_day=3: nejmensi pocet dennich smen
+                # - max_day=2: nejvetsi pocet dennich smen
                 (LimitRule.__table__, dict(scope="week", min_day=3, max_day=2)),
+                # - zacatek seskupenych hodnot n-tice
                 (
+                    # - definice databazove tabulky uvedeneho modelu
                     CooperationRule.__table__,
-                    # - employee_id=999: Employee account identifier.
-                    # - relation_type='blocked': Blocked or required relation.
+                    # - employee_id=999: identifikator uctu zamestnance
+                    # - relation_type='blocked': zakazana nebo pozadovana spoluprace
                     dict(employee_id=999, relation_type="blocked"),
                 ),
             ]
-            # - Process each item or condition.
+            # - projde jednotlive polozky nebo podminky
             for table, row in invalid:
-                # - Expect and capture this exception.
+                # - ocekava a zachyti tuto vyjimku
                 with (
+                    # - table: testovaci nazev tabulky
                     self.subTest(table=table.name),
+                    # - hodnota porovnavana v tomto overeni testu
                     self.assertRaises(IntegrityError),
+                    # - otevre testovaci databazovou transakci s uklidem
                     engine.begin() as connection,
                 ):
-                    # - Run the prepared SQL statement.
-                    # - **: Pass dictionary as named arguments.
+                    # - provede pripraveny sql prikaz
+                    # - **: rozbali slovnik na pojmenovane argumenty
                     connection.execute(table.insert().values(**row))
+        # - uklid se provede i pri chybe nebo preruseni
         finally:
-            # - Release database engine connections.
+            # - uvolni spojeni databazoveho enginu
             engine.dispose()
 
     # === Method: test_manager_creation_accepts_eight_characters_and_hashes_password ===
-    # Checks this behavior: manager creation accepts eight characters and hashes password.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi prijeti osmiznakoveho hesla vedouciho a vytvoreni jeho otisku.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_creation_accepts_eight_characters_and_hashes_password(self):
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with (
+            # - nazev nebo hodnota docasne nahrady v testu
             patch(
-                # - side_effect: Replacement behavior for this test.
+                # - side_effect: nahradni chovani pro tento test
                 "builtins.input", side_effect=["Test Manager", "manager@example.com"]
             ),
+            # - docasne nahradi metodu vybraneho objektu
             patch.object(
-                # - side_effect: Replacement behavior for this test.
+                # - side_effect: nahradni chovani pro tento test
                 create_manager, "getpass", side_effect=["12345678", "12345678"]
             ),
+            # - textova hodnota zapsana primo v kodu
             patch.object(create_manager, "SessionLocal") as session,
+            # - docasne nahradi metodu vybraneho objektu
             patch.object(
-                # - return_value='encoded-password': Replacement method return value.
+                # - return_value='encoded-password': hodnota vracena nahradni metodou
                 create_manager, "hash_password", return_value="encoded-password"
             ),
+            # - nazev nebo hodnota docasne nahrady v testu
             patch("builtins.print"),
         ):
+            # - zavola interaktivni tvorbu vedouciho s nahradami vstupu
             create_manager.main()
-            # - Selected database record.
+            # - vybrany databazovy zaznam
             row = session.begin.return_value.__enter__.return_value.add.call_args.args[
+                # - pevna hodnota pouzita v teto operaci
                 0
             ]
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(row.password_hash, "encoded-password")
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(row.role, "manager")
 
     # === Method: test_persistent_logging_is_idempotent_and_separates_worker_files ===
-    # Checks this behavior: persistent logging is idempotent and separates worker files.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi opakovatelnost nastaveni logu a oddelene soubory pracovnich procesu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_persistent_logging_is_idempotent_and_separates_worker_files(self):
-        # - Logger used by this test.
+        # - logger pouzity timto testem
         logger = logging.Logger("isolated-test")
-        # - Automatically remove temporary test folder.
+        # - automaticky odstrani docasnou testovaci slozku
         with tempfile.TemporaryDirectory() as directory:
-            # - Handle expected operation failures.
+            # - zachyti ocekavane chyby operace
             try:
-                # - Temporarily replace selected method behavior.
+                # - docasne nahradi chovani vybrane metody
                 with (
+                    # - docasne nahradi metodu vybraneho objektu
                     patch.object(
-                        # - return_value: Replacement method return value.
+                        # - return_value: hodnota vracena nahradni metodou
                         logging_config.logging, "getLogger", return_value=logger
                     ),
-                    # - return_value=10001: Replacement method return value.
+                    # - return_value=10001: hodnota vracena nahradni metodou
                     patch.object(logging_config.os, "getpid", return_value=10001),
                 ):
+                    # - nastavi zapisovani do docasne slozky
                     logging_config.configure_logging(directory)
+                    # - zopakuje nastaveni pro overeni bez duplicit
                     logging_config.configure_logging(directory)
-                    # - Compare actual and expected values.
+                    # - porovna skutecnou a ocekavanou hodnotu
                     self.assertEqual(len(logger.handlers), 1)
-                    # - Write an informational log message.
+                    # - zapise informacni zpravu do logu
                     logger.info("Parent event")
-                # - Temporarily replace selected method behavior.
+                # - docasne nahradi chovani vybrane metody
                 with (
+                    # - docasne nahradi metodu vybraneho objektu
                     patch.object(
-                        # - return_value: Replacement method return value.
+                        # - return_value: hodnota vracena nahradni metodou
                         logging_config.logging, "getLogger", return_value=logger
                     ),
-                    # - return_value=10002: Replacement method return value.
+                    # - return_value=10002: hodnota vracena nahradni metodou
                     patch.object(logging_config.os, "getpid", return_value=10002),
                 ):
+                    # - nasimuluje nastaveni logu dalsiho procesu
                     logging_config.configure_logging(directory)
-                    # - Write an informational log message.
+                    # - zapise informacni zpravu do logu
                     logger.info("Worker event")
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(len(logger.handlers), 1)
-                # - Parent process log text.
-                # - Read and validate URL identifier.
+                # - text logu rodicovskeho procesu
+                # - nacte a overi identifikator z adresy
                 parent = (Path(directory) / "backend-10001.log").read_text(
-                    # - encoding='utf-8': Text file character encoding.
+                    # - encoding='utf-8': kodovani textoveho souboru
                     encoding="utf-8"
                 )
-                # - Worker process log text.
-                # - Read and validate URL identifier.
+                # - text logu pracovniho procesu
+                # - nacte a overi identifikator z adresy
                 worker = (Path(directory) / "backend-10002.log").read_text(
-                    # - encoding='utf-8': Text file character encoding.
+                    # - encoding='utf-8': kodovani textoveho souboru
                     encoding="utf-8"
                 )
-                # - Require expected item or text.
+                # - vyzaduje ocekavanou polozku nebo text
                 self.assertIn("Parent event", parent)
-                # - Reject unexpected item or text.
+                # - odmitne neocekavanou polozku nebo text
                 self.assertNotIn("Worker event", parent)
-                # - Require expected item or text.
+                # - vyzaduje ocekavanou polozku nebo text
                 self.assertIn("Worker event", worker)
+            # - uklid se provede i pri chybe nebo preruseni
             finally:
-                # - Process each item or condition.
+                # - projde jednotlive polozky nebo podminky
                 for handler in list(logger.handlers):
-                    # - Close this resource.
+                    # - uzavre tento prostredek
                     handler.close()
-                    # - Detach an old log writer.
+                    # - odpoji puvodni zapisovac logu
                     logger.removeHandler(handler)
 
     # === Method: test_manager_creation_rejects_bad_email_and_short_password_before_database ===
-    # Checks this behavior: manager creation rejects bad email and short password before database.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odmitnuti chybneho emailu a kratkeho hesla vedouciho pred pristupem k databazi.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_creation_rejects_bad_email_and_short_password_before_database(
+        # - self: aktualni objekt; python jej doda pri volani metody
         self,
     ):
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for email, password in (
+            # - textova hodnota zapsana primo v kodu
             ("not-an-email", "12345678"),
+            # - textova hodnota zapsana primo v kodu
             ("manager@example.com", "1234567"),
         ):
-            # - Expect and capture this exception.
+            # - ocekava a zachyti tuto vyjimku
             with (
-                # - email: Account email address.
+                # - email: emailova adresa uctu
                 self.subTest(email=email),
-                # - side_effect: Replacement behavior for this test.
+                # - side_effect: nahradni chovani pro tento test
                 patch("builtins.input", side_effect=["Test Manager", email]),
+                # - docasne nahradi metodu vybraneho objektu
                 patch.object(
-                    # - side_effect: Replacement behavior for this test.
+                    # - side_effect: nahradni chovani pro tento test
                     create_manager, "getpass", side_effect=[password, password]
                 ),
+                # - textova hodnota zapsana primo v kodu
                 patch.object(create_manager, "SessionLocal") as session,
+                # - hodnota porovnavana v tomto overeni testu
                 self.assertRaises(SystemExit),
             ):
+                # - zavola tvorbu vedouciho s neplatnym testovacim vstupem
                 create_manager.main()
-            # - Require no replacement calls.
+            # - vyzaduje zadna volani nahrady
             session.begin.assert_not_called()
 
 
-# - Run only when launched directly.
+# - provede jen pri primem spusteni souboru
 if __name__ == "__main__":
-    # - Run tests when launched directly.
+    # - pri primem spusteni spusti testy
     unittest.main()

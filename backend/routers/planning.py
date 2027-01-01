@@ -1,29 +1,29 @@
-# - Inputs: FastAPI reads HTTP request data.
-# - Dependencies: FastAPI supplies sessions and users.
-# - HTTP framework and dependency helpers.
+# - vstupy: fastapi nacte data http pozadavku
+# - zavislosti: fastapi doda relaci a uzivatele
+# - webovy framework a zavislosti endpointu
 from fastapi import APIRouter
 
-# - Injected database and permission dependencies.
+# - dodane zavislosti databaze a opravneni
 from dependencies import DbSession, ManagerUser
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import PlanningInput, PlanningResponse
-# - Project business operation methods.
+# - funkce projektovych obchodnich operaci
 from services import planning as service
 
-# - HTTP route group.
-# - prefix='/planning': Shared route URL prefix.
-# - tags: API documentation group labels.
+# - skupina http cest
+# - prefix='/planning': spolecny zacatek adres skupiny cest
+# - tags: popisky skupin v dokumentaci api
 router = APIRouter(prefix="/planning", tags=["Planning"])
 
 
 # === Method: select_period ===
-# Selects the planning dates and returns their cutoff information.
-# Input data: Validated input from caller or FastAPI.
-# Input user: Manager from role-checking FastAPI dependency.
-# Input db: Session from FastAPI get_db.
-# - Register this HTTP route handler.
-# - response_model: Schema checking returned JSON.
+# zvoli planovana data a vrati informace o jejich uzaverce.
+# vstup data: overeny vstup od volajiciho nebo fastapi
+# vstup user: vedouci dodany zavislosti fastapi kontrolujici roli
+# vstup db: databazova relace dodana zavislosti get_db
+# - zaregistruje obsluhu teto http cesty
+# - response_model: schema overujici vraceny json
 @router.put("", response_model=PlanningResponse)
 def select_period(data: PlanningInput, user: ManagerUser, db: DbSession):
-    # - Pass checked input to service.
+    # - preda overeny vstup servisni vrstve
     return service.select_period(db, data, user)

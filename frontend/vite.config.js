@@ -6,13 +6,13 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   devtools: {
-    // Remove this `apply` property to enable devtools for build as well
+    // odstraneni vlastnosti apply povoli vyvojove nastroje i pri sestaveni aplikace.
     apply: 'serve',
   },
   plugins: [react(), tailwindcss()],
   server: {
     watch: {
-      // Docker bind mounts on Windows may not deliver native file events.
+      // pripojene slozky dockeru ve windows nemuseji predavat udalosti zmen souboru.
       usePolling: process.env.CHOKIDAR_USEPOLLING === 'true',
       interval: 500,
     },

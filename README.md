@@ -122,9 +122,11 @@ no settings, requests, employees, or schedules are seeded or substituted.
 
 Management rules are persisted with **Uložit nastavení** and restored from
 PostgreSQL after reopening the application. Unsaved form edits are identified.
-Generation reuses the process count, mode and active limit from the last saved
-run; its options are stored when that run starts. These latest restoration
-changes have not been retested because testing is paused by user instruction.
+Generation defaults to automatic server CPU/RAM sizing, with an optional manual
+process cap. Workers follow remaining work and result reservations; idle workers
+wait without searching, and unfinished work can move between them. The selection,
+mode and active limit are stored when a run starts. These changes have not been
+retested because testing is paused by user instruction.
 
 Standalone demo mode remains available for host UI development by explicitly
 setting `VITE_DATA_SOURCE=demo`. Its sample accounts use `demo123`, changes reset

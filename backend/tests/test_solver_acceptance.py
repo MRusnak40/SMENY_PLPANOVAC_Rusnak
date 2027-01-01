@@ -1,371 +1,430 @@
-"""DESCRIPTION sections 3-6: real solver acceptance checks, pending services/.
+"""casti 3 az 6 zadani: overeni skutecneho hledani reseni ve vrstve services/.
 
-Snapshot contract: JSON-compatible period {from,to}, dates [ISO date], employees
-(frontend private DTOs), settings (frontend DTO), requests (frontend DTOs).
-Every output maps (datetime.date, 'day'/'night') to integer employee IDs and
-includes empty shifts. No mock solver or demo schedules count as a result.
-Only NotImplementedError causes a skip; implemented but incorrect solvers fail.
-"""
-# - Inputs: Artificial values from tests.
-# - self: Test instance created by unittest.
-# - fixtures: Shared data from fixtures.py.
-# - patch: Temporary method or value replacement.
-# - Assertions: Actual value, then expected value.
+    snimek obsahuje obdobi, data ve formatu iso, zamestnance, nastaveni
+    a pozadavky ve formatu kompatibilnim s json. vystup mapuje dvojici
+    data a typu smeny na ciselna id zamestnancu a zahrnuje i prazdne smeny.
+    nahradni hledani a demo rozpisy nejsou vysledkem. preskakuje se pouze
+    vyjimka neimplementovane operace; chybne hotove hledani zpusobi selhani."""
+# - vstupy: umela data z testu
+# - self: testovaci instance vytvorena knihovnou unittest
+# - fixtures: sdilena data ze souboru fixtures.py
+# - patch: docasna nahrada metody nebo hodnoty
+# - kontroly: skutecna a pote ocekavana hodnota
 
-# - Independent copies of nested data.
+# - nezavisle kopie vnorenych dat
 import copy
-# - Operating system and environment helpers.
+# - prace se systemem a prostredim
 import os
-# - Python import path helpers.
+# - pomocne funkce cest importu pythonu
 import sys
-# - Python test framework and replacements.
+# - testovaci knihovna pythonu a nahrady
 import unittest
-# - Calendar dates, timestamps, and durations.
+# - datumy, casove udaje a delky
 from datetime import date
-# - Filesystem path objects.
+# - objekty cest k souborum
 from pathlib import Path
 
-# - Set isolated test database configuration.
+# - nastavi oddelenou testovaci databazi
 os.environ.update(
+    # - db_user: testovaci uzivatel databaze
+    # - db_password: testovaci heslo databaze
+    # - db_host: testovaci adresa databazoveho serveru
+    # - db_port: testovaci port databazoveho serveru
+    # - db_name: nazev oddelene testovaci databaze
     DB_USER="test", DB_PASSWORD="test", DB_HOST="127.0.0.1", DB_PORT="1", DB_NAME="test"
 )
-# - Make backend modules importable here.
-# - Read and validate URL identifier.
+# - umozni zde importovat moduly backendu
+# - nacte a overi identifikator z adresy
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-# - Project business operation methods.
+# - funkce projektovych obchodnich operaci
 from services.solver import generate_schedules
-# - Artificial data from tests/fixtures.py.
+# - umela data ze souboru tests/fixtures.py
 from fixtures import employee, settings
 
 
 # === Class: SolverAcceptanceTests ===
-# Groups tests that Python unittest discovers and runs.
+# sdruzuje testy, ktere knihovna unittest vyhleda a spusti.
 class SolverAcceptanceTests(unittest.TestCase):
     # === Method: setUp ===
-    # Prepares fresh test data before unittest runs each test method.
-    # Input self: Test instance created by unittest.
+    # pred kazdou testovaci metodou pripravi cerstva testovaci data.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def setUp(self):
-        # - Saved generation input data.
+        # - ulozena vstupni data generovani
         self.snapshot = dict(
+            # - period: hranice planovaneho obdobi
             period={"from": "2027-02-01", "to": "2027-02-01"},
-            # - dates: Included calendar dates.
+            # - dates: zahrnute kalendarni dny
             dates=["2027-02-01"],
-            # - employees: Employee response records.
+            # - employees: odpovedi s udaji zamestnancu
             employees=[employee("1"), employee("2")],
-            # - settings: Shared planning configuration.
+            # - settings: sdilene nastaveni planovani
             settings=settings(),
-            # - requests: Employee planning requests.
+            # - requests: planovaci pozadavky zamestnancu
             requests=[],
         )
 
     # === Method: solve ===
-    # Runs the solver and checks unchanged input, complete shifts, and unique results.
-    # Input self: Test instance created by unittest.
+    # spusti hledani a overi nezmeneny vstup, uplne smeny a jedinecne vysledky.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def solve(self):
-        # - Saved value before operation.
-        # - deepcopy(): Copy nested data independently.
+        # - ulozena hodnota pred operaci
+        # - deepcopy(): zkopiruje vnorena data nezavisle
         original = copy.deepcopy(self.snapshot)
-        # - Handle expected operation failures.
+        # - zachyti ocekavane chyby operace
         try:
-            # - Collected solver or thread results.
+            # - shromazdene vysledky hledani nebo vlaken
             results = list(generate_schedules(self.snapshot))
-        # - Handle unfinished service implementation.
+        # - zachyti nehotovou implementaci sluzby
         except NotImplementedError as error:
+            # - preskoci overeni pouze pri nehotove sluzbe
             self.skipTest(f"Business services pending: {error}")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.snapshot, original, "The input snapshot must stay immutable."
         )
-        # - Required keys for validation.
-        # - Comprehension: Build collection using loop.
+        # - klice vyzadovane pro validaci
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         keys = {
+            # - slozi klic smeny z data a typu
             (date.fromisoformat(d), kind)
+            # - textova hodnota zapsana primo v kodu
             for d in self.snapshot["dates"]
+            # - textova hodnota zapsana primo v kodu
             for kind in ("day", "night")
         }
-        # - Previously seen schedule signatures.
+        # - drive videne podpisy rozpisu
         unique = set()
-        # - Process each item or condition.
+        # - projde jednotlive polozky nebo podminky
         for result in results:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(set(result), keys)
-            # - Process each item or condition.
+            # - projde jednotlive polozky nebo podminky
             for ids in result.values():
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(len(ids), len(set(ids)))
-                # - Require a true condition.
+                # - vyzaduje pravdivou podminku
                 self.assertTrue(all(isinstance(i, int) for i in ids))
-            # - Stable comparable schedule representation.
+            # - staly porovnatelny zapis rozpisu
             canonical = tuple(
+                # - vytvori nemennou n-tici hodnot
                 (d.isoformat(), kind, tuple(sorted(result[d, kind])))
+                # - cyklus dodava dalsi polozku vytvarene kolekce
                 for d, kind in sorted(keys)
             )
-            # - Reject unexpected item or text.
+            # - odmitne neocekavanou polozku nebo text
             self.assertNotIn(canonical, unique, "A schedule was emitted twice.")
-            # - Queue record for database saving.
+            # - zapamatuje podpis v mnozine bez duplicit
             unique.add(canonical)
-        # - Return the prepared result.
+        # - vrati pripraveny vysledek
         return results
 
     # === Method: test_unlimited_enumerates_all_four_small_solutions ===
-    # Checks this behavior: unlimited enumerates all four small solutions.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi vycteni vsech ctyr malych reseni bez limitu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_unlimited_enumerates_all_four_small_solutions(self):
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 4)
 
     # === Method: test_no_double_shift_leaves_two_solutions ===
-    # Checks this behavior: no double shift leaves two solutions.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi dve reseni pri zakazu dvou smen denne.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_no_double_shift_leaves_two_solutions(self):
-        # - Prevent same-day double shifts.
+        # - zakaze dve smeny v jednom dni
         self.snapshot["settings"]["noDouble"] = True
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 2)
 
     # === Method: test_no_preferences_still_yields_all_solutions ===
-    # Checks this behavior: no preferences still yields all solutions.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi nalezeni vsech reseni i bez preferenci.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_no_preferences_still_yields_all_solutions(self):
-        # - Employee planning requests.
+        # - planovaci pozadavky zamestnancu
         self.snapshot["requests"] = []
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 4)
 
     # === Method: test_preferences_do_not_remove_valid_schedules ===
-    # Checks this behavior: preferences do not remove valid schedules.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze preference nevyradi platne rozpisy.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_preferences_do_not_remove_valid_schedules(self):
-        # - Employee planning requests.
+        # - planovaci pozadavky zamestnancu
         self.snapshot["requests"] = [
+            # - vytvori slovnik klicu a hodnot
             dict(
-                # - id='1': Record identifier.
+                # - id='1': identifikator zaznamu
                 id="1",
-                # - employeeId='1': Employee account identifier.
+                # - employeeid='1': identifikator uctu zamestnance
                 employeeId="1",
+                # - type: denni nebo nocni typ smeny
                 type="Preference denní",
-                # - status='approved': Current record state.
+                # - status='approved': aktualni stav zaznamu
                 status="approved",
-                # - **: Pass dictionary as named arguments.
+                # - **: rozbali slovnik na pojmenovane argumenty
                 **{"from": "2027-02-01", "to": "2027-02-01"},
-                # - shiftType='day': Day, night, or both.
+                # - shifttype='day': denni, nocni nebo oba typy
                 shiftType="day",
-                # - recurring=False: Repeat request by weekday.
+                # - recurring=false: opakuje pozadavek podle dne tydne
                 recurring=False,
-                # - recurringDays: Repeated weekdays, Monday is zero.
+                # - recurringdays: opakovane dny, pondeli je nula
                 recurringDays=[],
             )
         ]
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 4)
 
     # === Method: test_binding_unavailability_removes_day_assignments ===
-    # Checks this behavior: binding unavailability removes day assignments.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi vyradeni denniho prirazeni zavaznou nedostupnosti.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_binding_unavailability_removes_day_assignments(self):
-        # - Employee planning requests.
+        # - planovaci pozadavky zamestnancu
         self.snapshot["requests"] = [
+            # - vytvori slovnik klicu a hodnot
             dict(
-                # - id='1': Record identifier.
+                # - id='1': identifikator zaznamu
                 id="1",
-                # - employeeId='1': Employee account identifier.
+                # - employeeid='1': identifikator uctu zamestnance
                 employeeId="1",
+                # - type: denni nebo nocni typ smeny
                 type="Nedostupnost",
-                # - status='approved': Current record state.
+                # - status='approved': aktualni stav zaznamu
                 status="approved",
-                # - **: Pass dictionary as named arguments.
+                # - **: rozbali slovnik na pojmenovane argumenty
                 **{"from": "2027-02-01", "to": "2027-02-01"},
-                # - shiftType='day': Day, night, or both.
+                # - shifttype='day': denni, nocni nebo oba typy
                 shiftType="day",
-                # - recurring=False: Repeat request by weekday.
+                # - recurring=false: opakuje pozadavek podle dne tydne
                 recurring=False,
-                # - recurringDays: Repeated weekdays, Monday is zero.
+                # - recurringdays: opakovane dny, pondeli je nula
                 recurringDays=[],
             )
         ]
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 2)
 
     # === Method: test_qualification_minimum_selects_the_qualified_doctor ===
-    # Checks this behavior: qualification minimum selects the qualified doctor.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi vyber kvalifikovaneho lekare podle minima kvalifikace.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_qualification_minimum_selects_the_qualified_doctor(self):
-        # - Qualification names loaded from database.
+        # - nazvy kvalifikaci z databaze
         self.snapshot["employees"][0]["qualifications"] = ["ICU"]
-        # - Replace the specified mapping values.
-        # - qualification='ICU': Required qualification name.
-        # - qualificationDay=1: Qualified doctors required daytime.
+        # - nahradi vybrane hodnoty slovniku
+        # - qualification='icu': nazev pozadovane kvalifikace
+        # - qualificationday=1: pozadovany pocet kvalifikovanych lekaru pres den
         self.snapshot["settings"].update(qualification="ICU", qualificationDay=1)
-        # - Collected solver or thread results.
+        # - shromazdene vysledky hledani nebo vlaken
         results = self.solve()
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(results), 2)
-        # - Require a true condition.
+        # - vyzaduje pravdivou podminku
         self.assertTrue(all(r[date(2027, 2, 1), "day"] == [1] for r in results))
 
     # === Method: test_hour_cap_is_binding ===
-    # Checks this behavior: hour cap is binding.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi zavaznost hodinoveho limitu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_hour_cap_is_binding(self):
-        # - Maximum working hours.
+        # - nejvetsi pocet pracovnich hodin
         self.snapshot["settings"]["maxHours"] = 12
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 2)
 
     # === Method: test_proven_unsatisfiable_returns_no_schedule ===
-    # Checks this behavior: proven unsatisfiable returns no schedule.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi prazdny vystup pro prokazatelne neresitelne zadani.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_proven_unsatisfiable_returns_no_schedule(self):
-        # - Required day shift staffing.
+        # - pozadovany pocet lidi v denni smene
         self.snapshot["settings"]["dayTotal"] = 3
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.solve(), [])
 
     # === Method: test_blocked_cooperation_is_symmetric ===
-    # Checks this behavior: blocked cooperation is symmetric.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi oboustrannost zakazane spoluprace.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_blocked_cooperation_is_symmetric(self):
-        # - Replace the specified mapping values.
-        # - dayTotal=2: Required day shift staffing.
-        # - nightTotal=0: Required night shift staffing.
+        # - nahradi vybrane hodnoty slovniku
+        # - daytotal=2: pozadovany pocet lidi v denni smene
+        # - nighttotal=0: pozadovany pocet lidi v nocni smene
         self.snapshot["settings"].update(dayTotal=2, nightTotal=0)
-        # - Blocked colleague identifiers.
+        # - identifikatory zakazanych kolegu
         self.snapshot["employees"][0]["blockedIds"] = ["2"]
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.solve(), [])
 
     # === Method: test_required_cooperation_means_any_not_all ===
-    # Checks this behavior: required cooperation means any not all.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze pozadovana spoluprace vyzaduje alespon jednoho, nikoli vsechny kolegy.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_required_cooperation_means_any_not_all(self):
-        # - Replace the specified mapping values.
-        # - dayTotal=2: Required day shift staffing.
-        # - nightTotal=0: Required night shift staffing.
+        # - nahradi vybrane hodnoty slovniku
+        # - daytotal=2: pozadovany pocet lidi v denni smene
+        # - nighttotal=0: pozadovany pocet lidi v nocni smene
         self.snapshot["settings"].update(dayTotal=2, nightTotal=0)
-        # - Add item to this list.
+        # - prida polozku do seznamu
         self.snapshot["employees"].append(employee("3"))
-        # - Required colleague alternatives.
+        # - alternativni pozadovani kolegove
         self.snapshot["employees"][0]["requiredIds"] = ["2", "3"]
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 3)
 
     # === Method: test_weekend_profile_overrides_weekday_coverage ===
-    # Checks this behavior: weekend profile overrides weekday coverage.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi prednost vikendoveho profilu pred obsazenim pracovniho dne.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_weekend_profile_overrides_weekday_coverage(self):
-        # - Included calendar dates.
+        # - zahrnute kalendarni dny
         self.snapshot["dates"] = ["2027-02-06"]
+        # - omezi testovaci obdobi na jediny vikendovy den
         self.snapshot["period"] = {"from": "2027-02-06", "to": "2027-02-06"}
-        # - Four staffing profile combinations.
-        # - Comprehension: Build collection using loop.
+        # - ctyri kombinace profilu obsazeni
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         self.snapshot["settings"]["coverageProfiles"] = [
+            # - vytvori slovnik klicu a hodnot
             dict(
-                # - dayKind: Weekday or weekend category.
+                # - daykind: pracovni den nebo vikend
                 dayKind=d,
-                # - shiftType: Day, night, or both.
+                # - shifttype: denni, nocni nebo oba typy
                 shiftType=s,
-                # - total: Required total staffing.
+                # - total: pozadovany celkovy pocet pracovniku
                 total=0 if d == "weekends" else 1,
-                # - doctors=0: Required doctor count.
+                # - doctors=0: pozadovany pocet lekaru
                 doctors=0,
-                # - nurses=0: Required nurse count.
+                # - nurses=0: pozadovany pocet sester
                 nurses=0,
-                # - qualificationCount=0: Required qualified doctor count.
+                # - qualificationcount=0: pozadovany pocet kvalifikovanych lekaru
                 qualificationCount=0,
             )
+            # - textova hodnota zapsana primo v kodu
             for d in ("weekdays", "weekends")
+            # - textova hodnota zapsana primo v kodu
             for s in ("day", "night")
         ]
-        # - Collected solver or thread results.
+        # - shromazdene vysledky hledani nebo vlaken
         results = self.solve()
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(results), 1)
-        # - Require a true condition.
+        # - vyzaduje pravdivou podminku
         self.assertTrue(all(not ids for ids in results[0].values()))
 
     # === Method: test_individual_weekly_minimum_is_applied ===
-    # Checks this behavior: individual weekly minimum is applied.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi uplatneni osobniho tydenniho minima.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_individual_weekly_minimum_is_applied(self):
-        # - Advanced working limit rules.
-        # - scope='week': Weekly or period limits.
-        # - minDay=1: Minimum day shift count.
+        # - pokrocila pravidla pracovnich limitu
+        # - scope='week': limity za tyden nebo obdobi
+        # - minday=1: nejmensi pocet dennich smen
         self.snapshot["employees"][0]["limitRules"] = [dict(scope="week", minDay=1)]
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 2)
 
     # === Method: test_rest_checks_previous_night_across_days ===
-    # Checks this behavior: rest checks previous night across days.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odpocinek pres hranici dnu po predchozi nocni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_rest_checks_previous_night_across_days(self):
-        # - Add item to this list.
+        # - prida polozku do seznamu
         self.snapshot["dates"].append("2027-02-02")
-        # - Inclusive range end date.
+        # - posledni datum intervalu vcetne
         self.snapshot["period"]["to"] = "2027-02-02"
-        # - Replace the specified mapping values.
-        # - restEnabled=True: Enable minimum rest rule.
-        # - restHours=12: Minimum rest in hours.
+        # - nahradi vybrane hodnoty slovniku
+        # - restenabled=true: zapne pravidlo minimalniho odpocinku
+        # - resthours=12: minimalni odpocinek v hodinach
         self.snapshot["settings"].update(restEnabled=True, restHours=12)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 2)
 
 
-# - Run only when launched directly.
+# - provede jen pri primem spusteni souboru
     # === Method: test_temporary_block_suspension_is_symmetric ===
-    # Checks that either endpoint can suspend a standing symmetric block.
-    # Input self: Test instance from unittest.
+    # overi, ze kterykoli clen muze docasne vypnout trvaly oboustranny zakaz.
+    # vstup self: testovaci instance z knihovny unittest
     def test_temporary_block_suspension_is_symmetric(self):
+        # - vynuti dva lidi denne a zadnou nocni smenu
         self.snapshot["settings"].update(dayTotal=2, nightTotal=0)
+        # - testovacimu zamestnanci zakaze spolupraci s kolegou 2
         self.snapshot["employees"][0]["blockedIds"] = ["2"]
+        # - nastavi docasne vypnuti zakazu z druhe strany vazby
         self.snapshot["employees"][1]["cooperationRules"] = [dict(
+            # - relationtype: testovaci druh spoluprace
+            # - colleagueids: testovaci identifikatory kolegu
+            # - enabled: zda pravidlo prave plati
             relationType="blocked", colleagueIds=["1"], enabled=False,
+            # - rozbali slovnik na pojmenovane argumenty
             **{"from": "2027-02-01", "to": "2027-02-01"})]
+        # - vyzaduje prave jedno nalezene reseni
         self.assertEqual(len(self.solve()), 1)
 
     # === Method: test_dated_availability_overrides_repeated_unavailability ===
-    # Checks that a specific allowed day overrides a standing repeated restriction.
-    # Input self: Test instance from unittest.
+    # overi prednost konkretniho povoleneho dne pred trvalym opakovanym omezenim.
+    # vstup self: testovaci instance z knihovny unittest
     def test_dated_availability_overrides_repeated_unavailability(self):
+        # - pripravi opakovanou nedostupnost a konkretni povoleny den
         self.snapshot["requests"] = [
+            # - employeeid: identifikator testovaciho zamestnance
+            # - type: denni nebo nocni typ smeny
+            # - status: aktualni stav zaznamu
+            # - shifttype: typ smeny testovaciho pozadavku
             dict(employeeId="1", type="Nedostupnost", status="recorded", shiftType="both",
+                 # - recurring: priznak opakovani podle dnu tydne
+                 # - recurringdays: testovaci cisla dnu opakovani
+                 # - rozbali slovnik na pojmenovane argumenty
                  recurring=True, recurringDays=[0], **{"from": "2027-02-01", "to": "2027-02-28"}),
+            # - employeeid: identifikator testovaciho zamestnance
+            # - type: denni nebo nocni typ smeny
+            # - status: aktualni stav zaznamu
+            # - shifttype: typ smeny testovaciho pozadavku
             dict(employeeId="1", type="Dostupnost", status="pending", shiftType="day",
+                 # - recurring: priznak opakovani podle dnu tydne
+                 # - rozbali slovnik na pojmenovane argumenty
                  recurring=False, **{"from": "2027-02-01", "to": "2027-02-01"}),
         ]
+        # - vyzaduje prave dve nalezena reseni
         self.assertEqual(len(self.solve()), 2)
 
     # === Method: test_disjoint_partitions_cover_the_same_solution_set ===
-    # Checks that partitioning neither duplicates nor loses valid solutions.
-    # Input self: Test instance from unittest.
+    # overi, ze rozdeleni hledani nezdvojuje ani neztraci platna reseni.
+    # vstup self: testovaci instance z knihovny unittest
     def test_disjoint_partitions_cover_the_same_solution_set(self):
+        # - pravidla a prenositelne vetve hledani rozpisu
         from services.rules import search
+        # - sesbira vysledky tri oddelenych casti hledani
         partitions = [list(search(self.snapshot, (index, 3))) for index in range(3)]
+        # - spoji vysledky jednotlivych casti do seznamu
         results = [item for partition in partitions for item in partition]
+        # - vyzaduje ctyri vysledky vsech casti hledani
         self.assertEqual(len(results), 4)
+        # - vytvori mnozinu porovnatelnych podpisu vysledku
         signatures = {repr(sorted((key, tuple(ids)) for key, ids in result.items())) for result in results}
+        # - vyzaduje ctyri ruzne podpisy bez duplicit
         self.assertEqual(len(signatures), 4)
 
     # === Method: test_scope_only_rule_disables_numeric_limits ===
-    # Checks that global null values disable numbers while explicit employee zero survives.
-    # Input self: Test instance from unittest.
+    # overi vypnuti ciselnych limitu globalnim null a zachovani vylozene osobni nuly.
+    # vstup self: testovaci instance z knihovny unittest
     def test_scope_only_rule_disables_numeric_limits(self):
+        # - vypne globalni cisla limitem se samotnym rozsahem
         self.snapshot["settings"].update(maxHours=0, limitRules=[dict(scope="week")])
+        # - vyzaduje vsechna ctyri pripustna reseni
         self.assertEqual(len(self.solve()), 4)
+        # - nastavi vylozeny osobni limit nula hodin
         self.snapshot["employees"][0]["maxHours"] = 0
+        # - vyzaduje jedine reseni s osobnim nulovym limitem
         self.assertEqual(len(self.solve()), 1)
 
 
     # === Method: test_disabled_global_numbers_include_consecutive_limits ===
-    # Checks that scope-only global rules also disable numeric consecutive limits.
-    # Input self: Test instance from unittest.
+    # overi, ze globalni pravidlo se samotnym rozsahem vypne i ciselne limity smen za sebou.
+    # vstup self: testovaci instance z knihovny unittest
     def test_disabled_global_numbers_include_consecutive_limits(self):
+        # - nastavi tri konkretni dny hledani
         self.snapshot["dates"] = ["2027-02-01", "2027-02-02", "2027-02-03"]
+        # - sladi konec testovaneho obdobi s poslednim dnem
         self.snapshot["period"]["to"] = "2027-02-03"
+        # - ponecha jednoho umeleho zamestnance
         self.snapshot["employees"] = [employee("1")]
+        # - vypne nocni smeny a overi vypnuty globalni limit serie
         self.snapshot["settings"].update(nightTotal=0, maxConsecutiveDays=1, limitRules=[dict(scope="week")])
+        # - vyzaduje jediny rozpis pro zadany pripad
         self.assertEqual(len(self.solve()), 1)
 
 
+# - testy se spusti jen pri primem spusteni souboru
 if __name__ == "__main__":
-    # - Run tests when launched directly.
+    # - pri primem spusteni spusti testy
     unittest.main()

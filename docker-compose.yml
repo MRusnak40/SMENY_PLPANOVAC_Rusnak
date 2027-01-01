@@ -26,7 +26,7 @@ services:
       DB_USER: smeny
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Nastav heslo v .env}
       LOG_DIR: /app/logs
-      # This Compose stack is loopback-only HTTP development; use true with HTTPS.
+      # tato konfigurace compose pouziva mistni vyvoj pres http; pro https nastav true.
       SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
       DEV_ACCOUNT_PICKER: "${DEV_ACCOUNT_PICKER:-true}"
       ACCESS_TOKEN_TTL_SECONDS: "${ACCESS_TOKEN_TTL_SECONDS:-300}"

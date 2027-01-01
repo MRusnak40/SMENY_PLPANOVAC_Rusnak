@@ -1,61 +1,68 @@
-# - Inputs: FastAPI reads HTTP request data.
-# - Dependencies: FastAPI supplies sessions and users.
-# - HTTP framework and dependency helpers.
+# - vstupy: fastapi nacte data http pozadavku
+# - zavislosti: fastapi doda relaci a uzivatele
+# - webovy framework a zavislosti endpointu
 from fastapi import APIRouter, HTTPException, Response
 
-# - Injected database and permission dependencies.
+# - dodane zavislosti databaze a opravneni
 from dependencies import (
+    # - zavislost dodavajici prihlaseneho zamestnance
     StaffUser,
+    # - zavislost dodavajici databazovou relaci
     DbSession,
+    # - zavislost dodavajici prihlaseneho vedouciho
     ManagerUser,
+    # - overovany identifikator zaznamu z adresy
     RecordId,
+    # - kontrola vlastnictvi smeny ve zverejnenem rozpisu
     owned_published_shift,
 )
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import Shift
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import ShiftUpdate, SwapCandidateResponse
-# - Project business operation methods.
+# - funkce projektovych obchodnich operaci
 from services import shifts as service
 
-# - HTTP route group.
-# - prefix='/shifts': Shared route URL prefix.
-# - tags: API documentation group labels.
+# - skupina http cest
+# - prefix='/shifts': spolecny zacatek adres skupiny cest
+# - tags: popisky skupin v dokumentaci api
 router = APIRouter(prefix="/shifts", tags=["Shifts"])
 
 
 # === Method: update_shift ===
-# Changes the selected shift assignments after permission checks.
-# Input shift_id: Record ID from URL path.
-# Input data: Validated input from caller or FastAPI.
-# Input user: Manager from role-checking FastAPI dependency.
-# Input db: Session from FastAPI get_db.
-# - Register this HTTP route handler.
-# - status_code=204: HTTP response status code.
+# po kontrole opravneni zmeni prirazeni vybrane smeny.
+# vstup shift_id: identifikator zaznamu z cesty v adrese
+# vstup data: overeny vstup od volajiciho nebo fastapi
+# vstup user: vedouci dodany zavislosti fastapi kontrolujici roli
+# vstup db: databazova relace dodana zavislosti get_db
+# - zaregistruje obsluhu teto http cesty
+# - status_code=204: stavovy kod http odpovedi
 @router.patch("/{shift_id}", status_code=204)
 def update_shift(
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     shift_id: RecordId, data: ShiftUpdate, user: ManagerUser, db: DbSession
 ):
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if db.get(Shift, shift_id) is None:
-        # - Report missing requested record.
+        # - ohlasi chybejici pozadovany zaznam
         raise HTTPException(404, "Směna nebyla nalezena.")
-    # - Pass checked input to service.
+    # - preda overeny vstup servisni vrstve
     service.update_shift(db, shift_id, data, user)
-    # - Return the computed result.
-    # - status_code=204: HTTP response status code.
+    # - vrati vypocitanou hodnotu
+    # - status_code=204: stavovy kod http odpovedi
     return Response(status_code=204)
 
 
 # === Method: find_swap_candidates ===
-# Finds possible exchanges for a shift owned by the employee.
-# Input shift_id: Record ID from URL path.
-# Input user: Staff from role-checking FastAPI dependency.
-# Input db: Session from FastAPI get_db.
-# - Register this HTTP route handler.
-# - response_model: Schema checking returned JSON.
+# vyhleda mozne vymeny smeny vlastnene zamestnancem.
+# vstup shift_id: identifikator zaznamu z cesty v adrese
+# vstup user: zamestnanec dodany zavislosti fastapi kontrolujici roli
+# vstup db: databazova relace dodana zavislosti get_db
+# - zaregistruje obsluhu teto http cesty
+# - response_model: schema overujici vraceny json
 @router.get("/{shift_id}/swap-candidates", response_model=list[SwapCandidateResponse])
 def find_swap_candidates(shift_id: RecordId, user: StaffUser, db: DbSession):
+    # - overi vlastni smenu ve zverejnenem rozpisu
     owned_published_shift(db, shift_id, user)
-    # - Pass checked input to service.
+    # - preda overeny vstup servisni vrstve
     return service.find_swap_candidates(db, shift_id, user)

@@ -43,8 +43,14 @@ interactive browser walkthrough and execution on a school PC are also unverified
 | APP-20 | Request service boundary | The HTTP router rejected a foreign staff owner ID, but the service itself normalized it to the caller instead of rejecting explicit misuse. | The service now rejects an explicitly different employee ID before assigning the current staff owner. | Corrected after tests were paused; not executed or retested. |
 | APP-21 | Restored generation options | Reopening Generation always selected four processes, LIMIT mode, three solutions and ten seconds instead of the manager's last persisted run. | Initialize mode, process count and active limit from the saved job. Expose its stored timeout as an optional API field; no database migration is needed. | Corrected during the testing pause; not executed or retested. |
 | APP-22 | Saved settings form | Saving refreshed workspace data, but the mounted form retained its previous values instead of using the canonical saved response. The form did not identify unsaved edits. | Return the refreshed workspace from the existing action helper, adopt saved settings after success, preserve newer in-flight edits, and show an unsaved-changes notice. | Corrected during the testing pause; not executed or retested. |
+| APP-23 | Fixed process defaults | Restoring a previous count did not size a new pool for CPU, container quotas or available memory. | Added affinity/quota/RAM-aware automatic sizing, headroom, a worker-memory estimate and an optional manual cap. The decision is saved in execution metadata. | Implemented during the testing pause; no functional run or benchmark. This is a conservative heuristic, not a proven optimum. |
+| APP-24 | Uneven fixed partitions | A process could finish while another retained a larger subtree, without transferring work. | Added bounded DFS batches and transferable, disjoint combination-rank ranges. Idle workers receive split remaining ranges without losing progress. | Implemented during the testing pause; completeness, uniqueness and failure behavior need later verification. |
+| APP-25 | LIMIT surplus work | Workers could keep looking beyond the remaining requested results. | Each batch returns at most one result. Reservations follow the remaining target for all supported pool sizes and targets. Surplus work yields to the queue. Exhausted/stalled branches recruit bounded helpers; progress reduces the extra budget. Commits enforce the global limit. | Implemented during the testing pause; no functional run. Eventual branch success cannot be predicted in advance. |
+| APP-26 | Search/persistence overhead | Rule values were recomputed, full result signatures stayed in memory, and each persisted shift required a separate flush. | Added bounded snapshot-local caches, direct combination unranking, compact duplicate digests and batched inserts. | Implemented during the testing pause; no measured performance claim. |
+| APP-27 | Process-selector labels | The first selector draft placed both a select and numeric input inside one Field label. | Put manual capacity in its own labeled Field and use the existing hint component. | Static source review only; no browser or UI test was run. |
 | DOC-01 | Stale descriptions | Comments and Markdown still described implemented services as unfinished exercises. Some early generated field comments had the wrong context. | Updated descriptions, student comments and status notes, separating implementation from verification. | Documentation review only. |
 | DOC-02 | Multiple entry points | Nested `README.md` files conflicted with the requested single entry point. | Keep root `README.md`; rename other documents to `FRONTEND_SETUP.md` and `SERVICE_DESCRIPTION.md` and update links. | File/reference review only. |
+| DOC-03 | Incomplete and misleading teaching comments | Business-service blocks and continuation lines lacked explanations. Some comments described `set.add()` as a database write, text `join()` as a SQL join, and snapshot data as database query results. | Corrected those contexts, expanded parameter meanings and sources, and annotated missing statements and continuation lines across all 48 Python source files. Explanatory comments and docstrings now use lowercase Czech without diacritics; Method/Class headings retain their existing form. Existing frontend, script, configuration and SQL comments use the same style. | Static syntax and executable-structure comparison only; no application execution, test creation, test run or benchmark. The generated SQL header was translated as comment text. |
 
 ## Test development problems before the pause
 
@@ -65,6 +71,9 @@ interactive browser walkthrough and execution on a school PC are also unverified
 | ENV-05 | PDF inspection warned that `fitz` was deprecated. | Use the installed `pymupdf` import. | Tooling warning only. |
 | ENV-06 | A diff with CRLF handling disabled reported line-ending false positives as whitespace errors. | Use per-command CR-at-end-of-line handling. Pre-existing workspace whitespace was superseded by the completed implementation. | No global line-ending configuration change. |
 | ENV-07 | Patches expecting adjacent code lines were rejected after teaching comments appeared between them. | Re-read current files and use smaller patches. | Rejected patches did not partly apply; intended changes were written afterward. |
+| ENV-08 | The temporary comment helper stopped with `KeyError: 'mode'` while expanding test-method parameter descriptions. | Added the missing test-parameter mappings and resumed the idempotent annotation pass. Removed the temporary helper files after static verification. | Documentation tooling only; no test method or application code was executed. |
+| ENV-09 | A targeted `rg` read treated `frontend/*.js` as an invalid Windows path. An earlier combined inventory also exceeded the output limit. | Used explicit file paths and bounded inventories for subsequent reads. | Read-only tooling failures; no application failure or data change. |
+| ENV-10 | The whitespace check found nine indented empty lines introduced while translating multiline docstrings. | Removed the blank-line indentation and repeated the static diff check. | Comment-editing output only; no runtime behavior change. |
 
 ## Implementation decisions not fully specified by the PDFs
 
@@ -83,11 +92,25 @@ different semantics. They are also described in the service document.
 
 ## Remaining verification and limits
 
+The scheduler implementation review parsed and compiled its six changed backend
+files. The later teaching-comment pass parsed and compiled all 48 Python source
+files and compared their executable syntax trees with the pre-comment-edit
+versions, excluding docstrings and the translated generated SQL comment header.
+It also checked comment placement/style and whitespace. No application or test
+code was imported or executed. These checks do not verify enumeration, IPC,
+resource detection, UI behavior, or runtime performance. No functional tests or
+benchmarks were executed after the testing pause.
+
 - Do not write or run further tests without a new user instruction.
 - Changes after the recorded 110-test backend result are unverified.
 - School-PC execution without an IDE has not been demonstrated.
 - A complete interactive browser walkthrough has not been completed.
 - Exhaustive search grows exponentially; large real-world performance is unmeasured.
+- The new scheduler replaces the scheduler used by the earlier recorded tests.
+  Those results do not validate its task transfer, tail behavior, resource
+  detection or memory estimate. No new tests were created or run.
+- Parked processes release CPU time while retaining caches. An indivisible task
+  cannot use extra cores until useful work can be split.
 - One Uvicorn API worker owns calculation processes. Multiple API workers require
   shared ownership beyond the current Compose configuration.
 - Final submission documentation, authorship, licensing and school-specific

@@ -1,110 +1,135 @@
-"""Validated employee accounts, qualifications, and cooperation settings."""
-# - Inputs: Supplied by calling router.
+"""overene ucty zamestnancu, kvalifikace a nastaveni spoluprace."""
+# - vstupy: hodnota dodana volajicim routerem
 
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.orm import Session
 
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import User
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import EmployeeCreate, EmployeePatch, EmployeeResponse
+# - http chyby a obsluha weboveho rozhrani
 from fastapi import HTTPException
+# - databazove dotazy a prace s tabulkami
 from sqlalchemy import func, select
+# - tridy zaznamu projektovych databazovych tabulek
 from models import Employee
+# - otisky hesel a prevod casu prihlasovacich relaci
 from security import hash_password
+# - projektove sluzby obchodnich operaci
 from services import data as shared
 
 
 # === Method: create_employee ===
-# creates an employee from validated input and the manager account.
-# Input db: Open session passed by caller.
-# Input data: Validated input from caller or FastAPI.
-# Input actor: Authenticated account from calling router.
-# Returns: EmployeeResponse.
+# vytvori zamestnance z overeneho vstupu a uctu vedouciho.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup data: overeny vstup od volajiciho nebo fastapi
+# vstup actor: prihlaseny ucet od volajiciho routeru
+# vraci: schema odpovedi zamestnance
 def create_employee(db: Session, data: EmployeeCreate, actor: User) -> EmployeeResponse:
-    """Create User and Employee, hash the password, link qualifications/cooperation.
+    """vytvori ucet a zamestnance, otisk hesla a vazby kvalifikaci a spoluprace.
 
-    Flush User to obtain its ID, reuse it as Employee.user_id, validate all linked
-    colleagues and weekly limits, then commit once and return the frontend DTO.
-    New employees always have role staff. Mark affected running/paused jobs stale.
-    """
-    # - Apply validated business operation.
+        odeslanim uctu do databaze ziska id, ktere pouzije i pro zamestnance.
+        overi vsechny propojene kolegy a tydenni limity, jednou potvrdi transakci
+        a vrati data pro frontend. novy ucet ma vzdy roli staff.
+        dotcene bezici i pozastavene vypocty oznaci za zastarale."""
+    # - provede overenou operaci sluzby
     shared.manager(actor)
-    # - Serialize mutations before validating inputs.
+    # - pred overenim vstupu zamkne menici operace
     shared.lock_inputs(db)
+    # - overi, zda email uz existuje bez rozliseni velikosti
     if db.scalar(select(User.id).where(func.lower(User.email) == str(data.email).lower())):
-        # - Reject invalid operation or input.
+        # - odmitne neplatnou operaci nebo vstup
         raise HTTPException(409, "Tento e-mail už používá jiný účet.")
+    # - vytvori ucet zamestnance s otiskem hesla
     user = User(email=str(data.email).lower(), full_name=data.name, role="staff",
+                # - is_active: priznak povoleneho uctu
+                # - password_hash: otisk hesla misto puvodniho textu
                 is_active=data.active, password_hash=hash_password(data.password.get_secret_value()))
-    # - Queue record for database saving.
+    # - prida zaznam do databazove relace
     db.add(user)
-    # - Obtain shared account/employee identifier.
+    # - ziska spolecny identifikator uctu a zamestnance
     db.flush()
-    # - Queue record for database saving.
+    # - prida zaznam do databazove relace
     db.add(Employee(user_id=user.id, profession=data.profession, profession_type=data.profession_type,
+                    # - min_shifts: osobni minimum smen za tyden
+                    # - max_shifts: osobni maximum smen za tyden
+                    # - max_hours: osobni maximum hodin za tyden
                     min_shifts=data.min_shifts, max_shifts=data.max_shifts, max_hours=data.max_hours))
-    # - Send changes; keep transaction open.
+    # - odesle zmeny, transakci ponecha otevrenou
     db.flush()
-    # - Save qualification and cooperation links.
+    # - ulozi vazby kvalifikaci a spoluprace
     shared.replace_employee_relations(db, user.id, data)
-    # - Mark active calculation inputs stale.
+    # - oznaci vstupy aktivnich vypoctu jako zastarale
     shared.stale(db)
-    # - Commit all related changes together.
+    # - potvrdi vsechny souvisejici zmeny zaroven
     db.commit()
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return next(row for row in shared.employees(db, True) if row.id == str(user.id))
 
 
 # === Method: update_employee ===
-# updates the selected employee using only the supplied fields.
-# Input db: Open session passed by caller.
-# Input employee_id: Record ID supplied by caller.
-# Input data: Validated input from caller or FastAPI.
-# Input actor: Authenticated account from calling router.
-# Returns: EmployeeResponse.
+# aktualizuje vybraneho zamestnance pouze dodanymi poli.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup employee_id: identifikator zaznamu dodany volajicim
+# vstup data: overeny vstup od volajiciho nebo fastapi
+# vstup actor: prihlaseny ucet od volajiciho routeru
+# vraci: schema odpovedi zamestnance
 def update_employee(
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     db: Session, employee_id: int, data: EmployeePatch, actor: User
+# - sipka urcuje typ vracene hodnoty
 ) -> EmployeeResponse:
-    """Apply model_dump(exclude_unset=True); null limits restore global defaults.
+    """pouzije jen vylozene dodana pole; null u limitu obnovi globalni vychozi hodnoty.
 
-    Empty/None password keeps the existing hash. Update linked rows atomically,
-    reject self/conflicting cooperation and mark affected jobs stale. Password,
-    role and email changes automatically invalidate sessions on their next use.
-    """
-    # - Apply validated business operation.
+        prazdne heslo nebo none ponecha stavajici otisk. propojene radky meni
+        v jedne transakci, odmitne vazbu na sebe a rozpornou spolupraci
+        a oznaci dotcene vypocty za zastarale. zmena hesla, role a emailu
+        zneplatni prihlasovaci relace."""
+    # - provede overenou operaci sluzby
     shared.manager(actor)
-    # - Serialize mutations before validating inputs.
+    # - pred overenim vstupu zamkne menici operace
     shared.lock_inputs(db)
+    # - nacte ucet a zamkne jej pro upravu
     user = db.scalar(select(User).where(User.id == employee_id).with_for_update())
+    # - dohleda osobni udaje vybraneho zamestnance
     employee = db.get(Employee, employee_id)
-    # - Check whether data is missing.
+    # - overi chybejici data
     if user is None or employee is None or user.role != "staff":
-        # - Reject invalid operation or input.
+        # - odmitne neplatnou operaci nebo vstup
         raise HTTPException(404, "Zaměstnanec nebyl nalezen.")
-    # - Current saved employee response.
+    # - aktualni ulozene udaje zamestnance
     current = next(row for row in shared.employees(db, True) if row.id == str(employee_id))
-    # - Only explicitly supplied update fields.
+    # - pouze vylozene dodana pole aktualizace
     changes = data.model_dump(exclude_unset=True)
+    # - vyjme volitelne heslo ze seznamu zmen
     password = changes.pop("password", None)
-    # - Revalidate stored and changed values.
+    # - znovu overi ulozene a zmenene hodnoty
     complete = shared.validated(EmployeePatch, {
+        # - exclude: pole vynechana pri prevodu modelu
         **current.model_dump(exclude={"id"}), **changes,
+        # - textova hodnota zapsana primo v kodu
         "password": password,
     })
+    # - hleda stejny email u jineho uctu
     if db.scalar(select(User.id).where(func.lower(User.email) == str(complete.email).lower(), User.id != employee_id)):
-        # - Reject invalid operation or input.
+        # - odmitne neplatnou operaci nebo vstup
         raise HTTPException(409, "Tento e-mail už používá jiný účet.")
+    # - zapise overeny email, jmeno a aktivaci
     user.email, user.full_name, user.is_active = str(complete.email).lower(), complete.name, complete.active
+    # - heslo meni pouze pri neprazdnem zadani
     if password:
+        # - nahradi otisk pouze pri zmene hesla
         user.password_hash = hash_password(password.get_secret_value())
+    # - projde osobni profesni a pracovni udaje
     for key in ("profession", "profession_type", "min_shifts", "max_shifts", "max_hours"):
+        # - zkopiruje overeny atribut do objektu zamestnance
         setattr(employee, key, getattr(complete, key))
-    # - Save qualification and cooperation links.
+    # - ulozi vazby kvalifikaci a spoluprace
     shared.replace_employee_relations(db, employee_id, complete)
-    # - Mark active calculation inputs stale.
+    # - oznaci vstupy aktivnich vypoctu jako zastarale
     shared.stale(db)
-    # - Commit all related changes together.
+    # - potvrdi vsechny souvisejici zmeny zaroven
     db.commit()
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return next(row for row in shared.employees(db, True) if row.id == str(employee_id))

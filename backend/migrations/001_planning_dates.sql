@@ -1,4 +1,4 @@
--- Add optional ranges to an existing monthly schema. No rows are removed.
+-- prida volitelne intervaly do existujiciho mesicniho schematu; zadne radky nemaze.
 BEGIN;
 ALTER TABLE planning_periods ADD COLUMN IF NOT EXISTS from_date DATE;
 ALTER TABLE planning_periods ADD COLUMN IF NOT EXISTS to_date DATE;

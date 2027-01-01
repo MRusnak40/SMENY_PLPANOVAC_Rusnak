@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    # Stop all application containers and their child processes; keep data volumes.
+    # zastavi vsechny kontejnery aplikace a jejich potomky; zachova datove svazky.
     docker compose down --timeout 20
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose shutdown failed.' }
 } finally { Pop-Location }

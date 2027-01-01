@@ -1,4 +1,4 @@
-// Password persistence belongs to the browser's credential manager.
+// ulozeni hesla obstarava spravce prihlasovacich udaju prohlizece.
 export async function readSavedLogin({
   email,
   mediation = 'silent',
@@ -28,7 +28,7 @@ export async function readSavedLogin({
       return null
     return { email: saved.id, password: saved.password }
   } catch {
-    // A dismissed prompt or unavailable manager must preserve manual login.
+    // zavreni nabidky nebo nedostupny spravce nesmi zablokovat rucni prihlaseni.
     return null
   }
 }

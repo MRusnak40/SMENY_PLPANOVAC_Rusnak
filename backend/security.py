@@ -1,834 +1,946 @@
-"""Password helpers and server-side session infrastructure, separate from planning logic."""
-# - CSRF: Prevent unwanted authenticated changes.
-# - CORS: Browser cross-origin access rules.
+"""pomocne funkce hesel a serverove prihlasovaci relace oddelene od planovani."""
+# - csrf: brani nechtenym zmenam pod prihlasenym uctem
+# - cors: pravidla pristupu z jineho webu
 
-# - Standard library hash functions.
+# - otiskove funkce standardni knihovny
 import hashlib
-# - JSON text conversion helpers.
+# - prevod mezi objekty a textem json
 import json
-# - Text pattern matching helpers.
+# - pomocne funkce regularnich vyrazu
 import re
-# - Secure random token generation helpers.
+# - bezpecne nahodne vytvareni tokenu
 import secrets
-# - Specialized collection types.
+# - specialni typy kolekci
 from collections import OrderedDict, deque
-# - Calendar dates, timestamps, and durations.
+# - datumy, casove udaje a delky
 from datetime import UTC, datetime, timedelta
-# - Thread locks and synchronization.
+# - zamky a synchronizace vlaken
 from threading import Lock
-# - Elapsed-time clock helpers.
+# - hodiny pro mereni uplynuleho casu
 from time import monotonic
 
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi import HTTPException, Request, Response
-# - Password hashing and verification library.
+# - knihovna pro otisky a overovani hesel
 from pwdlib import PasswordHash
-# - Password hashing and verification library.
+# - knihovna pro otisky a overovani hesel
 from pwdlib.exceptions import HashVerificationError, UnknownHashError
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import delete, event, func, inspect, select, update
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.orm import Session
 
-# - Project API configuration helpers.
+# - pomocne funkce konfigurace api
 from config import ApiConfig
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import (
+    # - model pristupove prihlasovaci relace
     AuthSession,
+    # - model osobnich udaju zamestnance
     Employee,
+    # - model propojeni zamestnance a kvalifikace
     EmployeeQualification,
+    # - model pojmenovane kvalifikace
     Qualification,
+    # - model obnovovaciho tokenu a jeho historie
     RefreshToken,
+    # - model prihlasovaciho uctu
     User,
 )
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import UserResponse
 
-# - Password library default settings.
+# - vychozi nastaveni knihovny hesel
 password_hasher = PasswordHash.recommended()
 
 
 # === Method: hash_password ===
-# Creates a password hash using the installed password library.
-# Input plain_password: Submitted password from caller.
-# Returns: str.
+# vytvori otisk hesla pomoci nainstalovane knihovny.
+# vstup plain_password: odeslane heslo od volajiciho
+# vraci: textova hodnota
 def hash_password(plain_password: str) -> str:
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return password_hasher.hash(plain_password)
 
 
 # === Method: verify_password ===
-# Checks a submitted password against the stored password hash.
-# Input plain_password: Submitted password from caller.
-# Input stored_hash: Saved password hash from caller.
-# Returns: bool.
+# overi zadane heslo proti ulozenemu otisku.
+# vstup plain_password: odeslane heslo od volajiciho
+# vstup stored_hash: ulozeny otisk hesla od volajiciho
+# vraci: pravdivostni hodnota true nebo false
 def verify_password(
+    # - plain_password: puvodni heslo pro vytvoreni otisku; od volajiciho
     plain_password: str,
+    # - stored_hash: ulozeny otisk hesla; nacteny volajicim z uctu
     stored_hash: str,
+# - sipka urcuje typ vracene hodnoty
 ) -> bool:
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return password_hasher.verify(plain_password, stored_hash)
 
 
-# - Hash for missing-account verification.
+# - otisk pro kontrolu neexistujiciho uctu
 _DUMMY_HASH = hash_password("unused-authentication-timing-password")
-# - Required random token format.
+# - pozadovany format nahodneho tokenu
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 
 # === Method: token_digest ===
-# Converts a token into its SHA-256 digest for database storage.
-# Input token: Token string passed by caller.
-# Returns: str.
+# prevede token na otisk sha-256 pro ulozeni do databaze.
+# vstup token: text tokenu predany volajicim
+# vraci: textova hodnota
 def token_digest(token: str) -> str:
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
 # === Method: read_session_token ===
-# Reads and checks the format of the access cookie.
-# Input request: HTTP request supplied by FastAPI.
-# Input config: Settings from dependency or caller.
-# Returns: str | None.
+# nacte pristupovou cookie a overi jeji format.
+# vstup request: http pozadavek dodany fastapi
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vraci: text nebo chybejici hodnota none
 def read_session_token(request: Request, config: ApiConfig) -> str | None:
+    # - nacte pristupovou cookie z pozadavku
     value = request.cookies.get(config.session_cookie, "")
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return value if _TOKEN.fullmatch(value) else None
 
 
 # === Method: read_refresh_token ===
-# Reads and checks the format of the refresh cookie.
-# Input request: HTTP request supplied by FastAPI.
-# Input config: Settings from dependency or caller.
-# Returns: str | None.
+# nacte obnovovaci cookie a overi jeji format.
+# vstup request: http pozadavek dodany fastapi
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vraci: text nebo chybejici hodnota none
 def read_refresh_token(request: Request, config: ApiConfig) -> str | None:
+    # - nacte obnovovaci cookie z pozadavku
     value = request.cookies.get(config.refresh_cookie, "")
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return value if _TOKEN.fullmatch(value) else None
 
 
 # === Method: _utc ===
-# Converts a timestamp to UTC and handles SQLite test timestamps.
-# Input value: Value passed by caller.
-# Returns: datetime.
+# prevede cas na utc a zohledni casy testovaci sqlite.
+# vstup value: hodnota predana volajicim
+# vraci: datum a cas
 def _utc(value: datetime) -> datetime:
-    # PostgreSQL returns aware timestamps; SQLite test fixtures omit the offset.
-    # - Return the computed result.
+    # postgresql vraci casy s pasmem; testovaci data sqlite pasmo vynechavaji.
+    # - vrati vypocitanou hodnotu
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 # === Method: credential_digest ===
-# Builds a digest of account fields so changes invalidate sessions.
-# Input user: Account object passed by caller.
-# Returns: str.
+# vytvori otisk udaju uctu, aby jejich zmeny zrusily platnost relaci.
+# vstup user: objekt uctu predany volajicim
+# vraci: textova hodnota
 def credential_digest(user: User) -> str:
-    # Password, email or privilege changes invalidate old sessions automatically.
-    # - Values prepared for storage.
+    # zmena hesla, emailu nebo opravneni automaticky zneplatni stare relace.
+    # - hodnoty pripravene k ulozeni
     values = [user.password_hash, user.email, user.role, user.is_active]
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return hashlib.sha256(
+        # - separators: oddelovace pri prevodu na json
         json.dumps(values, separators=(",", ":")).encode()
+    # - vrati vypocteny otisk jako sestnactkovy text
     ).hexdigest()
 
 
 # === Method: revoke_user_sessions ===
-# Deletes access and refresh records for one user in this transaction.
-# Input db: Open session passed by caller.
-# Input user_id: Record ID supplied by caller.
-# Returns: None.
+# v teto transakci smaze pristupove a obnovovaci zaznamy uzivatele.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup user_id: identifikator zaznamu dodany volajicim
+# vraci: zadna navratova hodnota
 def revoke_user_sessions(db: Session, user_id: int) -> None:
-    """Use in the same transaction when changing credentials with bulk/raw SQL."""
-    # - Run the prepared SQL statement.
-    # - with_for_update(): Lock selected rows during transaction.
-    # - where(): Keep rows matching these conditions.
+    """pouziva se ve stejne transakci pri zmene prihlasovacich udaju hromadnym nebo primym sql."""
+    # - provede pripraveny sql prikaz
+    # - with_for_update(): zamkne vybrane radky po dobu transakce
+    # - where(): ponecha radky splnujici podminky
     db.execute(select(User.id).where(User.id == user_id).with_for_update())
-    # - Run the prepared SQL statement.
-    # - where(): Keep rows matching these conditions.
+    # - provede pripraveny sql prikaz
+    # - where(): ponecha radky splnujici podminky
     db.execute(delete(AuthSession).where(AuthSession.user_id == user_id))
-    # - Run the prepared SQL statement.
-    # - where(): Keep rows matching these conditions.
+    # - provede pripraveny sql prikaz
+    # - where(): ponecha radky splnujici podminky
     db.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
 
 
 # === Method: revoke_changed_credentials ===
-# Deletes sessions before SQLAlchemy saves changed account credentials.
-# Input mapper: Model mapping supplied by SQLAlchemy.
-# Input connection: Open connection supplied by SQLAlchemy.
-# Input user: Account object passed by caller.
-# Returns: None.
-# - SQLAlchemy calls this event handler.
+# smaze relace pred ulozenim zmenenych prihlasovacich udaju pomoci sqlalchemy.
+# vstup mapper: mapovani modelu dodane sqlalchemy
+# vstup connection: otevrene pripojeni dodane sqlalchemy
+# vstup user: objekt uctu predany volajicim
+# vraci: zadna navratova hodnota
+# - sqlalchemy zavola obsluhu teto udalosti
 @event.listens_for(User, "before_update")
 def revoke_changed_credentials(mapper, connection, user: User) -> None:
-    # Revocation must survive a later change back to the original role/email.
-    # - SQLAlchemy account change tracking.
+    # zruseni relaci musi trvat i po navratu k puvodni roli nebo emailu.
+    # - sledovani zmen uctu pomoci sqlalchemy
     state = inspect(user)
-    # - Detect changed account security fields.
+    # - zjisti zmeny bezpecnostnich udaju uctu
     if any(
+        # - zjisti zmenu sledovaneho atributu uctu
         state.attrs[name].history.has_changes()
+        # - textova hodnota zapsana primo v kodu
         for name in ("password_hash", "email", "role", "is_active")
     ):
-        # All token operations lock the user first, avoiding reversed row-lock order.
-        # - Run the prepared SQL statement.
-        # - with_for_update(): Lock selected rows during transaction.
-        # - where(): Keep rows matching these conditions.
+        # operace s tokeny nejprve zamykaji uzivatele, aby vzdy zachovaly poradi zamku.
+        # - provede pripraveny sql prikaz
+        # - with_for_update(): zamkne vybrane radky po dobu transakce
+        # - where(): ponecha radky splnujici podminky
         connection.execute(select(User.id).where(User.id == user.id).with_for_update())
-        # - Run the prepared SQL statement.
-        # - where(): Keep rows matching these conditions.
+        # - provede pripraveny sql prikaz
+        # - where(): ponecha radky splnujici podminky
         connection.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
-        # - Run the prepared SQL statement.
-        # - where(): Keep rows matching these conditions.
+        # - provede pripraveny sql prikaz
+        # - where(): ponecha radky splnujici podminky
         connection.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
 
 
 # === Method: authenticate_user ===
-# Checks the email, password, and account activation state.
-# Input db: Open session passed by caller.
-# Input email: Account email from caller.
-# Input password: Submitted password from caller.
-# Returns: User.
+# overi email, heslo a aktivni stav uctu.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup email: email uctu od volajiciho
+# vstup password: odeslane heslo od volajiciho
+# vraci: objekt uzivatele
 def authenticate_user(db: Session, email: str, password: str) -> User:
-    # - Account loaded or being created.
-    # - scalar(): Read one scalar query result.
+    # - nacteny nebo nove vytvareny ucet
+    # - scalar(): nacte jednu hodnotu dotazu
     user = db.scalar(
-        # - with_for_update(): Lock selected rows during transaction.
-        # - where(): Keep rows matching these conditions.
+        # - with_for_update(): zamkne vybrane radky po dobu transakce
+        # - where(): ponecha radky splnujici podminky
         select(User).where(func.lower(User.email) == email.lower()).with_for_update()
     )
-    # - Handle expected operation failures.
+    # - zachyti ocekavane chyby operace
     try:
-        # - Password verification result.
+        # - vysledek overeni hesla
         valid = verify_password(password, user.password_hash if user else _DUMMY_HASH)
-    # - Handle the selected exception type.
+    # - zachyti dany typ vyjimky
     except (HashVerificationError, UnknownHashError):
+        # - provede overeni i pro neexistujici ucet
         verify_password(password, _DUMMY_HASH)
-        # - Password verification result.
+        # - vysledek overeni hesla
         valid = False
-    # - Check expiry and account validity.
+    # - overi platnost casu a uctu
     if not valid or user is None or not user.is_active:
-        # - Reject missing or invalid login.
+        # - odmitne chybejici nebo neplatne prihlaseni
         raise HTTPException(401, "Neplatný e-mail nebo heslo.")
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return user
 
 
 # === Method: user_response ===
-# Builds the public signed-in account response and maps the manager role.
-# Input db: Open session passed by caller.
-# Input user: Account object passed by caller.
-# Returns: UserResponse.
+# sestavi verejne udaje prihlaseneho uctu a prevede roli vedouciho.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup user: objekt uctu predany volajicim
+# vraci: schema odpovedi s udaji uzivatele
 def user_response(db: Session, user: User) -> UserResponse:
-    # - Employee loaded or being built.
+    # - nacteny nebo sestavovany zamestnanec
     employee = db.get(Employee, user.id)
-    # - Check the current account role.
+    # - overi roli aktualniho uctu
     if employee is None and user.role == "staff":
-        # - Reject forbidden user action.
+        # - odmitne akci bez opravneni
         raise HTTPException(403, "Účet zaměstnance není dokončený.")
-    # - Qualification names loaded from database.
+    # - nazvy kvalifikaci z databaze
     qualifications = (
+        # - vytvori seznam hodnot
         list(
-            # - scalars(): Read scalar query result values.
+            # - scalars(): nacte hodnoty prvniho sloupce dotazu
             db.scalars(
-                # - order_by(): Sort rows by these fields.
-                # - where(): Keep rows matching these conditions.
-                # - join(): Join rows with matching identifiers.
+                # - order_by(): seradi radky podle uvedenych poli
+                # - where(): ponecha radky splnujici podminky
+                # - join(): propoji radky se shodnymi identifikatory
                 select(Qualification.name)
+                # - propoji radky souvisejicich tabulek
                 .join(
+                    # - model propojeni zamestnance a kvalifikace
                     EmployeeQualification,
+                    # - id: identifikator vysledneho zaznamu
                     EmployeeQualification.qualification_id == Qualification.id,
                 )
+                # - id: identifikator vysledneho zaznamu
                 .where(EmployeeQualification.employee_id == user.id)
+                # - name: zobrazovany nazev nebo jmeno
                 .order_by(Qualification.name)
             )
         )
+        # - filtr ponecha pouze polozky splnujici podminku
         if employee
+        # - jinak pouzije prazdny seznam
         else []
     )
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return UserResponse(
-        # - id: Record identifier.
-        # - str(): Convert value to text.
+        # - id: identifikator zaznamu
+        # - str(): prevede hodnotu na text
         id=str(user.id),
-        # - name: Display name.
+        # - name: zobrazovane jmeno
         name=user.full_name,
-        # - email: Account email address.
+        # - email: emailova adresa uctu
         email=user.email,
-        # - role: Account permission role.
+        # - role: role urcujici opravneni uctu
         role="admin" if user.role == "manager" else "staff",
-        # - profession: Displayed profession name.
+        # - profession: zobrazovany nazev profese
         profession=employee.profession if employee else "Vedení",
-        # - profession_type: Doctor or nurse category.
+        # - profession_type: kategorie lekar nebo sestra
         profession_type=employee.profession_type if employee else None,
-        # - qualifications: Employee qualification names.
+        # - qualifications: nazvy kvalifikaci zamestnance
         qualifications=qualifications,
     )
 
 
 # === Method: set_session_cookies ===
-# Adds access, refresh, and CSRF cookies with the correct lifetime.
-# Input response: Response from caller or FastAPI.
-# Input config: Settings from dependency or caller.
-# Input token: Token string passed by caller.
-# Input refresh: New refresh token from caller.
-# Input csrf: New CSRF token from caller.
-# Input refresh_expires_at: Refresh deadline from calling method.
-# Returns: None.
+# prida pristupovou, obnovovaci a csrf cookie se spravnou platnosti.
+# vstup response: odpoved od volajiciho nebo fastapi
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vstup token: text tokenu predany volajicim
+# vstup refresh: novy obnovovaci token od volajiciho
+# vstup csrf: novy csrf token od volajiciho
+# vstup refresh_expires_at: konec obnoveni od volajici metody
+# vraci: zadna navratova hodnota
 def set_session_cookies(
+    # - response: http odpoved; preda ji volajici nebo fastapi
     response: Response,
+    # - config: nastaveni api; pochazi ze zavislosti nebo volajici funkce
     config: ApiConfig,
+    # - token: text tokenu; preda jej volajici prihlasovaci funkce
     token: str,
+    # - refresh: novy obnovovaci token; vytvori jej prihlasovaci kod
     refresh: str,
+    # - csrf: novy ochranny token csrf; vytvori jej prihlasovaci kod
     csrf: str,
+    # - refresh_expires_at: konec platnosti obnoveni; spocita jej volajici
     refresh_expires_at: datetime,
+# - sipka urcuje typ vracene hodnoty
 ) -> None:
-    # - Remaining lifetime or size budget.
+    # - zbyvajici casovy nebo velikostni limit
     remaining = max(
-        # - int(): Convert to whole number.
+        # - int(): prevede hodnotu na cele cislo
         1, int((_utc(refresh_expires_at) - datetime.now(UTC)).total_seconds())
     )
-    # - Process each listed option.
+    # - projde jednotlive uvedene moznosti
     for name, value, http_only, path, max_age in (
+        # - zacatek seskupenych hodnot n-tice
         (
+            # - nazev pristupove cookie z konfigurace
             config.access_cookie,
+            # - nahodna hodnota pristupoveho tokenu
             token,
+            # - pevna hodnota pouzita v teto operaci
             True,
+            # - textova hodnota zapsana primo v kodu
             "/",
+            # - platnost omezi zbyvajicim casem prihlaseni
             min(config.access_ttl_seconds, remaining),
         ),
+        # - pevna hodnota pouzita v teto operaci
         (config.refresh_cookie, refresh, True, "/api/auth", remaining),
+        # - textova hodnota zapsana primo v kodu
         (config.csrf_cookie, csrf, False, "/", remaining),
     ):
-        # - Write cookie into HTTP response.
+        # - zapise cookie do http odpovedi
         response.set_cookie(
+            # - nazev prave nastavovane nebo mazane cookie
             name,
+            # - hodnota prave nastavovane cookie
             value,
-            # - max_age: Cookie lifetime in seconds.
+            # - max_age: platnost cookie v sekundach
             max_age=max_age,
-            # - secure: Send cookie over HTTPS only.
+            # - secure: cookie se posila jen pres https
             secure=config.cookie_secure,
-            # - httponly: Block JavaScript cookie access.
+            # - httponly: zakaze pristup javascriptu ke cookie
             httponly=http_only,
-            # - samesite='strict': Restrict cross-site cookie sending.
+            # - samesite='strict': omezi posilani cookie mezi weby
             samesite="strict",
-            # - path: URL path or filesystem location.
+            # - path: cesta v adrese nebo souborovem systemu
             path=path,
         )
-    # - Expire cookie in HTTP response.
+    # - nastavi vyprseni cookie v odpovedi
     response.delete_cookie(
+        # - textova hodnota zapsana primo v kodu
         "__Host-shift_session" if config.cookie_secure else "shift_session",
-        # - path='/': URL path or filesystem location.
+        # - path='/': cesta v adrese nebo souborovem systemu
         path="/",
-        # - secure: Send cookie over HTTPS only.
+        # - secure: cookie se posila jen pres https
         secure=config.cookie_secure,
-        # - httponly=True: Block JavaScript cookie access.
+        # - httponly=true: zakaze pristup javascriptu ke cookie
         httponly=True,
-        # - samesite='strict': Restrict cross-site cookie sending.
+        # - samesite='strict': omezi posilani cookie mezi weby
         samesite="strict",
     )
 
 
 # === Method: clear_session_cookies ===
-# Removes authentication cookies from the browser response.
-# Input response: Response from caller or FastAPI.
-# Input config: Settings from dependency or caller.
-# Returns: None.
+# odstrani prihlasovaci cookie v odpovedi prohlizeci.
+# vstup response: odpoved od volajiciho nebo fastapi
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vraci: zadna navratova hodnota
 def clear_session_cookies(response: Response, config: ApiConfig) -> None:
-    # - Process each listed option.
+    # - projde jednotlive uvedene moznosti
     for name, http_only, path in (
+        # - textova hodnota zapsana primo v kodu
         (config.access_cookie, True, "/"),
+        # - pevna hodnota pouzita v teto operaci
         (config.refresh_cookie, True, "/api/auth"),
+        # - textova hodnota zapsana primo v kodu
         (config.csrf_cookie, False, "/"),
+        # - zacatek seskupenych hodnot n-tice
         (
+            # - textova hodnota zapsana primo v kodu
             "__Host-shift_session" if config.cookie_secure else "shift_session",
+            # - pevna hodnota pouzita v teto operaci
             True,
+            # - textova hodnota zapsana primo v kodu
             "/",
         ),
     ):
-        # - Expire cookie in HTTP response.
+        # - nastavi vyprseni cookie v odpovedi
         response.delete_cookie(
+            # - nazev prave nastavovane nebo mazane cookie
             name,
-            # - path: URL path or filesystem location.
+            # - path: cesta v adrese nebo souborovem systemu
             path=path,
-            # - secure: Send cookie over HTTPS only.
+            # - secure: cookie se posila jen pres https
             secure=config.cookie_secure,
-            # - httponly: Block JavaScript cookie access.
+            # - httponly: zakaze pristup javascriptu ke cookie
             httponly=http_only,
-            # - samesite='strict': Restrict cross-site cookie sending.
+            # - samesite='strict': omezi posilani cookie mezi weby
             samesite="strict",
         )
 
 
 # === Method: _revoke_family ===
-# Deletes access and refresh records belonging to one login family.
-# Input db: Open session passed by caller.
-# Input family_id: Record ID supplied by caller.
-# Returns: None.
+# smaze pristupove a obnovovaci zaznamy jedne rodiny prihlaseni.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup family_id: identifikator zaznamu dodany volajicim
+# vraci: zadna navratova hodnota
 def _revoke_family(db: Session, family_id: str) -> None:
-    # - Access digests in login family.
-    # - where(): Keep rows matching these conditions.
+    # - otisky pristupu v rodine prihlaseni
+    # - where(): ponecha radky splnujici podminky
     access_hashes = select(RefreshToken.access_token_hash).where(
+        # - vybere tokeny stejne rodiny prihlaseni
         RefreshToken.family_id == family_id
     )
-    # - Run the prepared SQL statement.
+    # - provede pripraveny sql prikaz
     db.execute(
-        # - where(): Keep rows matching these conditions.
+        # - where(): ponecha radky splnujici podminky
         delete(AuthSession).where(AuthSession.token_hash.in_(access_hashes)),
-        # - execution_options: SQLAlchemy execution settings.
+        # - execution_options: nastaveni provedeni prikazu sqlalchemy
         execution_options={"synchronize_session": False},
     )
-    # - Run the prepared SQL statement.
+    # - provede pripraveny sql prikaz
     db.execute(
-        # - where(): Keep rows matching these conditions.
+        # - where(): ponecha radky splnujici podminky
         delete(RefreshToken).where(RefreshToken.family_id == family_id),
-        # - execution_options: SQLAlchemy execution settings.
+        # - execution_options: nastaveni provedeni prikazu sqlalchemy
         execution_options={"synchronize_session": False},
     )
 
 
 # === Method: _mint_pair ===
-# Creates random tokens and queues their database records without committing.
-# Input db: Open session passed by caller.
-# Input user: Account object passed by caller.
-# Input config: Settings from dependency or caller.
-# Input family_id: Record ID supplied by caller.
-# Input expires_at: Absolute deadline from calling method.
-# Returns: tuple[str, str, str].
+# vytvori nahodne tokeny a pripravi jejich databazove zaznamy bez potvrzeni transakce.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup user: objekt uctu predany volajicim
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vstup family_id: identifikator zaznamu dodany volajicim
+# vstup expires_at: pevny konec platnosti od volajici metody
+# vraci: trojice textovych hodnot
 def _mint_pair(
+    # - user: ucet; doda volajici nebo zavislost overujici prihlaseni
     db: Session, user: User, config: ApiConfig, family_id: str, expires_at: datetime
+# - sipka urcuje typ vracene hodnoty
 ) -> tuple[str, str, str]:
-    # - Current time for expiry checks.
+    # - aktualni cas pro kontrolu platnosti
     now = datetime.now(UTC)
-    # - Reject already expired login deadline.
+    # - odmitne jiz vyprselou platnost prihlaseni
     if expires_at <= now:
-        # - Reject missing or invalid login.
+        # - odmitne chybejici nebo neplatne prihlaseni
         raise HTTPException(401, "Přihlášení vypršelo. Přihlas se znovu.")
-    # - Unpack values into separate variables.
+    # - rozbali hodnoty do samostatnych promennych
     access, refresh, csrf = (secrets.token_urlsafe(32) for _ in range(3))
-    # - Unpack values into separate variables.
+    # - rozbali hodnoty do samostatnych promennych
     fingerprint, csrf_hash = credential_digest(user), token_digest(csrf)
-    # - Queue record for database saving.
+    # - prida zaznam do databazove relace
     db.add(
+        # - model pristupove prihlasovaci relace
         AuthSession(
-            # - token_hash: Stored token digest.
+            # - token_hash: ulozeny otisk tokenu
             token_hash=token_digest(access),
-            # - user_id: Linked account identifier.
+            # - user_id: identifikator propojeneho uctu
             user_id=user.id,
-            # - csrf_hash: Stored CSRF token digest.
+            # - csrf_hash: ulozeny otisk csrf tokenu
             csrf_hash=csrf_hash,
-            # - credential_hash: Account state digest.
+            # - credential_hash: otisk aktualniho stavu uctu
             credential_hash=fingerprint,
-            # - created_at: Record creation time.
+            # - created_at: cas vytvoreni zaznamu
             created_at=now,
-            # - expires_at: Absolute expiration time.
+            # - expires_at: pevny cas vyprseni platnosti
             expires_at=min(
+                # - seconds: casovy rozdil zadany v sekundach
                 now + timedelta(seconds=config.access_ttl_seconds), expires_at
             ),
         )
     )
-    # - Queue record for database saving.
+    # - prida zaznam do databazove relace
     db.add(
+        # - model obnovovaciho tokenu a jeho historie
         RefreshToken(
-            # - token_hash: Stored token digest.
+            # - token_hash: ulozeny otisk tokenu
             token_hash=token_digest(refresh),
-            # - family_id: One login session family.
+            # - family_id: rodina tokenu jednoho prihlaseni
             family_id=family_id,
-            # - user_id: Linked account identifier.
+            # - user_id: identifikator propojeneho uctu
             user_id=user.id,
-            # - access_token_hash: Linked access token digest.
+            # - access_token_hash: otisk propojeneho pristupoveho tokenu
             access_token_hash=token_digest(access),
-            # - csrf_hash: Stored CSRF token digest.
+            # - csrf_hash: ulozeny otisk csrf tokenu
             csrf_hash=csrf_hash,
-            # - credential_hash: Account state digest.
+            # - credential_hash: otisk aktualniho stavu uctu
             credential_hash=fingerprint,
-            # - created_at: Record creation time.
+            # - created_at: cas vytvoreni zaznamu
             created_at=now,
-            # - expires_at: Absolute expiration time.
+            # - expires_at: pevny cas vyprseni platnosti
             expires_at=expires_at,
         )
     )
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return access, refresh, csrf
 
 
 # === Method: _check_csrf ===
-# Checks the submitted CSRF token against its stored digest.
-# Input value: Value passed by caller.
-# Input expected: Expected digest loaded from session.
-# Returns: None.
+# overi odeslany csrf token proti jeho ulozenemu otisku.
+# vstup value: hodnota predana volajicim
+# vstup expected: ocekavany otisk nacteny z relace
+# vraci: zadna navratova hodnota
 def _check_csrf(value: str | None, expected: str) -> None:
-    # - Check permitted file/text format.
+    # - overi povoleny format souboru nebo textu
     if (
+        # - rozpozna chybejici nebo prazdny token
         not value
+        # - pripadne staci splneni teto dalsi podminky
         or not _TOKEN.fullmatch(value)
+        # - pripadne staci splneni teto dalsi podminky
         or not secrets.compare_digest(token_digest(value), expected)
     ):
-        # - Reject forbidden user action.
+        # - odmitne akci bez opravneni
         raise HTTPException(403, "Chybí platný CSRF token. Přihlas se znovu.")
 
 
 # === Method: start_session ===
-# Replaces this login session and sends new cookies after committing.
-# Input db: Open session passed by caller.
-# Input request: HTTP request supplied by FastAPI.
-# Input response: Response from caller or FastAPI.
-# Input user: Account object passed by caller.
-# Input config: Settings from dependency or caller.
-# Returns: None.
+# nahradi tuto prihlasovaci relaci a po potvrzeni transakce odesle nove cookie.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup request: http pozadavek dodany fastapi
+# vstup response: odpoved od volajiciho nebo fastapi
+# vstup user: objekt uctu predany volajicim
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vraci: zadna navratova hodnota
 def start_session(
+    # - user: ucet; doda volajici nebo zavislost overujici prihlaseni
     db: Session, request: Request, response: Response, user: User, config: ApiConfig
+# - sipka urcuje typ vracene hodnoty
 ) -> None:
-    # - Current time for expiry checks.
+    # - aktualni cas pro kontrolu platnosti
     now = datetime.now(UTC)
-    # Successful password authentication holds the user lock until this commit.
-    # - Previously issued refresh cookie.
+    # uspesne overeni hesla drzi zamek uzivatele az do tohoto potvrzeni.
+    # - drive vydana obnovovaci cookie
     old_refresh = read_refresh_token(request, config)
-    # - Find previous refresh login family.
+    # - vyhleda rodinu predchoziho obnovovaciho tokenu
     if old_refresh:
-        # - Previously stored login record.
+        # - drive ulozeny prihlasovaci zaznam
         previous = db.get(RefreshToken, token_digest(old_refresh))
-        # - Check whether value is missing.
+        # - overi chybejici hodnotu
         if previous is not None and previous.user_id == user.id:
-            # - Revoke the entire login family.
+            # - zrusi celou rodinu prihlaseni
             _revoke_family(db, previous.family_id)
+    # - jinak se provede tato nahradni vetev
     else:
-        # - Previously issued access cookie.
+        # - drive vydana pristupova cookie
         old_access = read_session_token(request, config)
-        # - Find previous access login family.
+        # - vyhleda rodinu predchoziho pristupoveho tokenu
         if old_access:
-            # - Previously stored login record.
-            # - scalar(): Read one scalar query result.
+            # - drive ulozeny prihlasovaci zaznam
+            # - scalar(): nacte jednu hodnotu dotazu
             previous = db.scalar(
-                # - where(): Keep rows matching these conditions.
+                # - where(): ponecha radky splnujici podminky
                 select(RefreshToken).where(
+                    # - dohleda rodinu puvodniho pristupoveho tokenu
                     RefreshToken.access_token_hash == token_digest(old_access),
+                    # - id: identifikator vysledneho zaznamu
                     RefreshToken.user_id == user.id,
                 )
             )
-            # - Check whether value is missing.
+            # - overi chybejici hodnotu
             if previous is not None:
-                # - Revoke the entire login family.
+                # - zrusi celou rodinu prihlaseni
                 _revoke_family(db, previous.family_id)
-    # - Run the prepared SQL statement.
+    # - provede pripraveny sql prikaz
     db.execute(
-        # - where(): Keep rows matching these conditions.
+        # - where(): ponecha radky splnujici podminky
         delete(AuthSession).where(
+            # - id: identifikator vysledneho zaznamu
             AuthSession.user_id == user.id, AuthSession.expires_at <= now
         ),
-        # - execution_options: SQLAlchemy execution settings.
+        # - execution_options: nastaveni provedeni prikazu sqlalchemy
         execution_options={"synchronize_session": False},
     )
-    # - Run the prepared SQL statement.
+    # - provede pripraveny sql prikaz
     db.execute(
-        # - where(): Keep rows matching these conditions.
+        # - where(): ponecha radky splnujici podminky
         delete(RefreshToken).where(
+            # - id: identifikator vysledneho zaznamu
             RefreshToken.user_id == user.id, RefreshToken.expires_at <= now
         ),
-        # - execution_options: SQLAlchemy execution settings.
+        # - execution_options: nastaveni provedeni prikazu sqlalchemy
         execution_options={"synchronize_session": False},
     )
-    # - Absolute session expiry time.
+    # - pevny konec platnosti relace
     expires_at = now + timedelta(seconds=config.refresh_ttl_seconds)
-    # - Unpack values into separate variables.
+    # - rozbali hodnoty do samostatnych promennych
     access, refresh, csrf = _mint_pair(
+        # - pevna hodnota pouzita v teto operaci
         db, user, config, secrets.token_hex(16), expires_at
     )
-    # - Save the whole database transaction.
+    # - potvrdi celou databazovou transakci
     db.commit()
-    # - Add newly issued session cookies.
+    # - prida nove vydane cookie relace
     set_session_cookies(response, config, access, refresh, csrf, expires_at)
 
 
 # === Method: _locked_refresh ===
-# Locks the user and refresh record before changing their session.
-# Input db: Open session passed by caller.
-# Input token_hash: Token digest passed by caller.
-# Returns: tuple[RefreshToken, User] | None.
+# pred zmenou relace zamkne uzivatele i obnovovaci zaznam.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup token_hash: otisk tokenu predany volajicim
+# vraci: dvojice obnovovaciho zaznamu a uzivatele, nebo none
 def _locked_refresh(db: Session, token_hash: str) -> tuple[RefreshToken, User] | None:
-    # - Potential matching refresh record.
+    # - mozny odpovidajici obnovovaci zaznam
     candidate = db.get(RefreshToken, token_hash)
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if candidate is None:
-        # - Return this fixed result.
+        # - vrati tuto pevnou hodnotu
         return None
-    # - Account loaded or being created.
-    # - scalar(): Read one scalar query result.
-    # - with_for_update(): Lock selected rows during transaction.
-    # - where(): Keep rows matching these conditions.
+    # - nacteny nebo nove vytvareny ucet
+    # - scalar(): nacte jednu hodnotu dotazu
+    # - with_for_update(): zamkne vybrane radky po dobu transakce
+    # - where(): ponecha radky splnujici podminky
     user = db.scalar(select(User).where(User.id == candidate.user_id).with_for_update())
-    # - Selected database record.
-    # - scalar(): Read one scalar query result.
+    # - vybrany databazovy zaznam
+    # - scalar(): nacte jednu hodnotu dotazu
     record = db.scalar(
-        # - with_for_update(): Lock selected rows during transaction.
-        # - where(): Keep rows matching these conditions.
+        # - with_for_update(): zamkne vybrane radky po dobu transakce
+        # - where(): ponecha radky splnujici podminky
         select(RefreshToken)
+        # - ponecha zaznamy splnujici uvedenou podminku
         .where(RefreshToken.token_hash == token_hash)
+        # - zamkne vybrane zaznamy do konce transakce
         .with_for_update()
-        # - populate_existing=True: Reload objects from database.
+        # - populate_existing=true: znovu nacte objekty z databaze
         .execution_options(populate_existing=True)
     )
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return (record, user) if record is not None and user is not None else None
 
 
 # === Method: refresh_session ===
-# Uses a refresh token once and replaces the token pair.
-# Input db: Open session passed by caller.
-# Input request: HTTP request supplied by FastAPI.
-# Input response: Response from caller or FastAPI.
-# Input config: Settings from dependency or caller.
-# Input csrf_token: Token from X-CSRF-Token request header.
-# Returns: UserResponse.
+# jednou pouzije obnovovaci token a nahradi dvojici tokenu.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup request: http pozadavek dodany fastapi
+# vstup response: odpoved od volajiciho nebo fastapi
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vstup csrf_token: token z hlavicky x-csrf-token pozadavku
+# vraci: schema odpovedi s udaji uzivatele
 def refresh_session(
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     db: Session,
+    # - request: http pozadavek; doda fastapi pri zpracovani volani
     request: Request,
+    # - response: http odpoved; preda ji volajici nebo fastapi
     response: Response,
+    # - config: nastaveni api; pochazi ze zavislosti nebo volajici funkce
     config: ApiConfig,
+    # - csrf_token: ochranny token z hlavicky pozadavku x-csrf-token
     csrf_token: str | None,
+# - sipka urcuje typ vracene hodnoty
 ) -> UserResponse:
-    # - Token read from request cookies.
+    # - token nacteny z cookie pozadavku
     token = read_refresh_token(request, config)
-    # - Locked refresh record and account.
+    # - zamknuty obnovovaci zaznam a ucet
     locked = _locked_refresh(db, token_digest(token)) if token else None
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if locked is None:
-        # - Reject missing or invalid login.
+        # - odmitne chybejici nebo neplatne prihlaseni
         raise HTTPException(401, "Obnovení přihlášení není platné.")
-    # - Unpack values into separate variables.
+    # - rozbali hodnoty do samostatnych promennych
     record, user = locked
-    # - Unpack values into separate variables.
+    # - rozbali hodnoty do samostatnych promennych
     now, expires_at = datetime.now(UTC), _utc(record.expires_at)
-    # - Reject session after credential changes.
+    # - odmitne relaci po zmene prihlasovacich udaju
     if (
+        # - overi, zda uz vyprsela platnost prihlaseni
         expires_at <= now
+        # - is_active: priznak povoleneho uctu
         or not user.is_active
+        # - pripadne staci splneni teto dalsi podminky
         or not secrets.compare_digest(record.credential_hash, credential_digest(user))
     ):
-        # - Revoke the entire login family.
+        # - zrusi celou rodinu prihlaseni
         _revoke_family(db, record.family_id)
-        # - Save the whole database transaction.
+        # - potvrdi celou databazovou transakci
         db.commit()
-        # - Reject missing or invalid login.
+        # - odmitne chybejici nebo neplatne prihlaseni
         raise HTTPException(401, "Přihlášení vypršelo nebo bylo zrušeno.")
-    # - Check session-bound CSRF token.
+    # - overi csrf token navazany na relaci
     _check_csrf(csrf_token, record.csrf_hash)
-    # - Reject already consumed refresh token.
+    # - odmitne jiz pouzity obnovovaci token
     if record.used_at is not None:
-        # Keep spent tokens until absolute expiry so replay revokes their family.
-        # - Revoke the entire login family.
+        # pouzite tokeny zustavaji do konce platnosti, aby opakovane pouziti zrusilo celou rodinu.
+        # - zrusi celou rodinu prihlaseni
         _revoke_family(db, record.family_id)
-        # - Save the whole database transaction.
+        # - potvrdi celou databazovou transakci
         db.commit()
-        # - Reject missing or invalid login.
+        # - odmitne chybejici nebo neplatne prihlaseni
         raise HTTPException(401, "Opakované použití refresh tokenu. Přihlas se znovu.")
-    # - Operation output for further checks.
+    # - vysledek operace pro dalsi kontroly
     result = user_response(db, user)
-    # - Result of single-use token update.
+    # - vysledek jednorazove aktualizace tokenu
     claimed = db.execute(
-        # - where(): Keep rows matching these conditions.
+        # - where(): ponecha radky splnujici podminky
         update(RefreshToken)
+        # - ponecha zaznamy splnujici uvedenou podminku
         .where(
+            # - pevna hodnota pouzita v teto operaci
             RefreshToken.token_hash == record.token_hash, RefreshToken.used_at.is_(None)
         )
-        # - used_at: Refresh token consumption time.
+        # - used_at: cas pouziti obnovovaciho tokenu
         .values(used_at=now),
-        # - execution_options: SQLAlchemy execution settings.
+        # - execution_options: nastaveni provedeni prikazu sqlalchemy
         execution_options={"synchronize_session": False},
     )
-    # - Require exactly one token update.
+    # - vyzaduje aktualizaci prave jednoho tokenu
     if claimed.rowcount != 1:
-        # - Revoke the entire login family.
+        # - zrusi celou rodinu prihlaseni
         _revoke_family(db, record.family_id)
-        # - Save the whole database transaction.
+        # - potvrdi celou databazovou transakci
         db.commit()
-        # - Reject missing or invalid login.
+        # - odmitne chybejici nebo neplatne prihlaseni
         raise HTTPException(401, "Obnovení přihlášení již bylo použito.")
-    # - Run the prepared SQL statement.
+    # - provede pripraveny sql prikaz
     db.execute(
-        # - where(): Keep rows matching these conditions.
+        # - where(): ponecha radky splnujici podminky
         delete(AuthSession).where(AuthSession.token_hash == record.access_token_hash)
     )
-    # - Unpack values into separate variables.
+    # - rozbali hodnoty do samostatnych promennych
     access, refresh, csrf = _mint_pair(db, user, config, record.family_id, expires_at)
-    # - Save the whole database transaction.
+    # - potvrdi celou databazovou transakci
     db.commit()
-    # - Add newly issued session cookies.
+    # - prida nove vydane cookie relace
     set_session_cookies(response, config, access, refresh, csrf, expires_at)
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return result
 
 
 # === Method: end_session ===
-# Checks logout protection, revokes this login family, and clears cookies.
-# Input db: Open session passed by caller.
-# Input request: HTTP request supplied by FastAPI.
-# Input response: Response from caller or FastAPI.
-# Input config: Settings from dependency or caller.
-# Input csrf_token: Token from X-CSRF-Token request header.
-# Returns: None.
+# overi ochranu odhlaseni, zrusi tuto rodinu prihlaseni a odstrani cookie.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup request: http pozadavek dodany fastapi
+# vstup response: odpoved od volajiciho nebo fastapi
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vstup csrf_token: token z hlavicky x-csrf-token pozadavku
+# vraci: zadna navratova hodnota
 def end_session(
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     db: Session,
+    # - request: http pozadavek; doda fastapi pri zpracovani volani
     request: Request,
+    # - response: http odpoved; preda ji volajici nebo fastapi
     response: Response,
+    # - config: nastaveni api; pochazi ze zavislosti nebo volajici funkce
     config: ApiConfig,
+    # - csrf_token: ochranny token z hlavicky pozadavku x-csrf-token
     csrf_token: str | None,
+# - sipka urcuje typ vracene hodnoty
 ) -> None:
-    # - Token read from request cookies.
+    # - token nacteny z cookie pozadavku
     token = read_refresh_token(request, config)
-    # - Continue with supplied refresh token.
+    # - pokracuje dodanym obnovovacim tokenem
     if token:
-        # - Locked refresh record and account.
+        # - zamknuty obnovovaci zaznam a ucet
         locked = _locked_refresh(db, token_digest(token))
+    # - jinak se provede tato nahradni vetev
     else:
-        # - Locked refresh record and account.
+        # - zamknuty obnovovaci zaznam a ucet
         locked = None
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if locked is None:
+        # - nacte a overi format pristupoveho tokenu
         access = read_session_token(request, config)
-        # - Potential matching refresh record.
+        # - mozny odpovidajici obnovovaci zaznam
         candidate = (
-            # - scalar(): Read one scalar query result.
+            # - scalar(): nacte jednu hodnotu dotazu
             db.scalar(
-                # - where(): Keep rows matching these conditions.
+                # - where(): ponecha radky splnujici podminky
                 select(RefreshToken).where(
+                    # - vybere obnoveni navazane na aktualni pristup
                     RefreshToken.access_token_hash == token_digest(access),
+                    # - pevna hodnota pouzita v teto operaci
                     RefreshToken.used_at.is_(None),
                 )
             )
+            # - filtr ponecha pouze polozky splnujici podminku
             if access
+            # - pevna hodnota pouzita v teto operaci
             else None
         )
-        # - Locked refresh record and account.
+        # - zamknuty obnovovaci zaznam a ucet
         locked = (
+            # - pevna hodnota pouzita v teto operaci
             _locked_refresh(db, candidate.token_hash) if candidate is not None else None
         )
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if locked is not None:
-        # - Unpack values into separate variables.
+        # - rozbali hodnoty do samostatnych promennych
         record, _ = locked
-        # - Check session-bound CSRF token.
+        # - overi csrf token navazany na relaci
         _check_csrf(csrf_token, record.csrf_hash)
-        # - Revoke the entire login family.
+        # - zrusi celou rodinu prihlaseni
         _revoke_family(db, record.family_id)
-        # - Save the whole database transaction.
+        # - potvrdi celou databazovou transakci
         db.commit()
-    # - Remove cookies from browser response.
+    # - odstrani cookie v odpovedi prohlizeci
     clear_session_cookies(response, config)
 
 
 # === Method: authenticated_user ===
-# Checks access, account state, session expiry, and mutation protection.
-# Input db: Open session passed by caller.
-# Input request: HTTP request supplied by FastAPI.
-# Input config: Settings from dependency or caller.
-# Input csrf_token: Token from X-CSRF-Token request header.
-# Returns: User.
+# overi pristup, stav uctu, platnost relace a ochranu menicich pozadavku.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup request: http pozadavek dodany fastapi
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vstup csrf_token: token z hlavicky x-csrf-token pozadavku
+# vraci: objekt uzivatele
 def authenticated_user(
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     db: Session, request: Request, config: ApiConfig, csrf_token: str | None = None
+# - sipka urcuje typ vracene hodnoty
 ) -> User:
-    # - Token read from request cookies.
+    # - token nacteny z cookie pozadavku
     token = read_session_token(request, config)
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if token is None:
-        # - Reject missing or invalid login.
+        # - odmitne chybejici nebo neplatne prihlaseni
         raise HTTPException(401, "Přihlášení je vyžadováno.")
-    # - Selected database record.
+    # - vybrany databazovy zaznam
     row = db.execute(
-        # - where(): Keep rows matching these conditions.
-        # - join(): Join rows with matching identifiers.
+        # - where(): ponecha radky splnujici podminky
+        # - join(): propoji radky se shodnymi identifikatory
         select(User, AuthSession)
+        # - id: identifikator vysledneho zaznamu
         .join(AuthSession, AuthSession.user_id == User.id)
+        # - propoji radky souvisejicich tabulek
         .join(
+            # - model obnovovaciho tokenu a jeho historie
             RefreshToken,
+            # - propoji obnovovaci a pristupovy zaznam otiskem
             (RefreshToken.access_token_hash == AuthSession.token_hash)
+            # - id: identifikator vysledneho zaznamu
             & (RefreshToken.user_id == User.id),
         )
+        # - ponecha zaznamy splnujici uvedenou podminku
         .where(
+            # - vybere relaci odpovidajici predanemu tokenu
             AuthSession.token_hash == token_digest(token),
+            # - vyzaduje dosud platny pristupovy token
             AuthSession.expires_at > datetime.now(UTC),
+            # - pevna hodnota pouzita v teto operaci
             User.is_active.is_(True),
+            # - pevna hodnota pouzita v teto operaci
             RefreshToken.used_at.is_(None),
+            # - vyzaduje dosud platny obnovovaci token
             RefreshToken.expires_at > datetime.now(UTC),
         )
+    # - nacte prvni nalezenou dvojici zaznamu
     ).first()
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if row is None:
-        # - Reject missing or invalid login.
+        # - odmitne chybejici nebo neplatne prihlaseni
         raise HTTPException(401, "Přihlášení vypršelo nebo bylo zrušeno.")
-    # - Unpack values into separate variables.
+    # - rozbali hodnoty do samostatnych promennych
     user, session = row
-    # - Reject session after credential changes.
+    # - odmitne relaci po zmene prihlasovacich udaju
     if not secrets.compare_digest(session.credential_hash, credential_digest(user)):
-        # - Reject missing or invalid login.
+        # - odmitne chybejici nebo neplatne prihlaseni
         raise HTTPException(401, "Údaje účtu se změnily. Přihlas se znovu.")
-    # - Protect requests that change data.
+    # - chrani pozadavky menici data
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
-        # - Check session-bound CSRF token.
+        # - overi csrf token navazany na relaci
         _check_csrf(csrf_token, session.csrf_hash)
+    # - ulozi otisk relace do stavu pozadavku
     request.state.session_hash = session.token_hash
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return user
 
 
 # === Class: LoginThrottle ===
-# Tracks recent failed login attempts in this process.
+# sleduje nedavne neuspesne pokusy o prihlaseni v tomto procesu.
 class LoginThrottle:
-    """Bounded per-process throttling for the current single-worker deployment."""
+    """omezovani cetnosti v kazdem procesu pro soucasne nasazeni s jednim procesem api."""
 
     # === Method: __init__ ===
-    # Creates the login-attempt tracker with its limit and time window.
-    # Input self: Current instance created by Python.
-    # Input limit: Maximum count supplied by caller.
-    # Input window: Attempt window length in seconds.
-    # Returns: None.
+    # vytvori evidenci pokusu o prihlaseni s limitem a casovym oknem.
+    # vstup self: aktualni instance vytvorena pythonem
+    # vstup limit: nejvyssi pocet od volajiciho
+    # vstup window: delka okna pokusu v sekundach
+    # vraci: zadna navratova hodnota
     def __init__(self, limit: int = 5, window: int = 60) -> None:
-        # - Unpack values into separate variables.
+        # - rozbali hodnoty do samostatnych promennych
         self.limit, self.window = limit, window
-        # - Collected attempts or log records.
+        # - shromazdene pokusy nebo zaznamy logu
         self.entries: OrderedDict[tuple[str, str], deque[float]] = OrderedDict()
+        # - zamek chrani sdilenou evidenci pokusu
         self.lock = Lock()
 
     # === Method: check ===
-    # Records a login attempt and rejects attempts above the time-window limit.
-    # Input self: Current instance created by Python.
-    # Input key: Client and email from caller.
-    # Returns: None.
+    # zaznamena pokus o prihlaseni a odmitne prekroceni limitu v casovem okne.
+    # vstup self: aktualni instance vytvorena pythonem
+    # vstup key: klient a email od volajiciho
+    # vraci: zadna navratova hodnota
     def check(self, key: tuple[str, str]) -> None:
-        # - Current time for expiry checks.
+        # - aktualni cas pro kontrolu platnosti
         now = monotonic()
-        # - Protect shared state across threads.
+        # - chrani stav sdileny mezi vlakny
         with self.lock:
-            # - Collected attempts or log records.
+            # - shromazdene pokusy nebo zaznamy logu
             entries = self.entries.setdefault(key, deque())
-            # - Process each item or condition.
+            # - projde jednotlive polozky nebo podminky
             while entries and entries[0] <= now - self.window:
-                # - Remove oldest expired attempt.
+                # - odstrani nejstarsi vyprsely pokus
                 entries.popleft()
-            # - Check count, size, or uniqueness.
-            # - len(): Count text characters or items.
+            # - overi pocet, velikost nebo jedinecnost
+            # - len(): spocita znaky nebo polozky
             if len(entries) >= self.limit:
-                # - Reject excessive login attempts.
+                # - odmitne prilis mnoho prihlasovacich pokusu
                 raise HTTPException(
+                    # - text chybove zpravy pro tuto podminku
                     429,
+                    # - text chybove zpravy pro tuto podminku
                     "Příliš mnoho pokusů. Zkus to za minutu.",
-                    # - headers: Request or response metadata.
-                    # - str(): Convert value to text.
+                    # - headers: metadata pozadavku nebo odpovedi
+                    # - str(): prevede hodnotu na text
                     headers={"Retry-After": str(self.window)},
                 )
-            # - Add item to this list.
+            # - prida polozku do seznamu
             entries.append(now)
-            # - Mark this client most recent.
+            # - oznaci klienta jako naposledy pouziteho
             self.entries.move_to_end(key)
-            # - Process each item or condition.
-            # - len(): Count text characters or items.
+            # - projde jednotlive polozky nebo podminky
+            # - len(): spocita znaky nebo polozky
             while len(self.entries) > 1024:
-                # - Remove oldest stored client entry.
+                # - odstrani nejstarsi ulozeny zaznam klienta
                 self.entries.popitem(last=False)
 
     # === Method: reset ===
-    # Clears the login-attempt history for one client and email.
-    # Input self: Current instance created by Python.
-    # Input key: Client and email from caller.
-    # Returns: None.
+    # vymaze historii pokusu o prihlaseni jednoho klienta a emailu.
+    # vstup self: aktualni instance vytvorena pythonem
+    # vstup key: klient a email od volajiciho
+    # vraci: zadna navratova hodnota
     def reset(self, key: tuple[str, str]) -> None:
-        # - Protect shared state across threads.
+        # - chrani stav sdileny mezi vlakny
         with self.lock:
+            # - odstrani evidenci pokusu pro tento klic
             self.entries.pop(key, None)

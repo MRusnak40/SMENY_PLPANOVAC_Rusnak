@@ -1,1204 +1,1258 @@
-"""Validated API inputs and response shapes matching the React HTTP adapter."""
-# - Types: str=text; int=whole number.
-# - Types: bool=True/False; float=decimal number.
-# - None: No value is provided.
-# - list[T]: List containing T values.
-# - T | None: Optional value type.
-# - Field: Input rules and defaults.
-# - Literal: Accept listed values only.
-# - Validators: Pydantic runs these automatically.
+"""overene vstupy api a tvary odpovedi odpovidajici http adapteru reactu."""
+# - typy: str znamena text; int cele cislo
+# - typy: bool znamena true/false; float desetinne cislo
+# - none: zadna hodnota nebyla dodana
+# - list[t]: seznam obsahujici hodnoty typu t
+# - t | none: typ pripoustejici chybejici hodnotu
+# - field: pravidla vstupu a vychozi hodnoty
+# - literal: prijme pouze uvedene hodnoty
+# - validatory: pydantic je spousti automaticky
 
-# - Month length and calendar helpers.
+# - delka mesice a kalendarni funkce
 from calendar import monthrange
-# - Calendar dates, timestamps, and durations.
+# - datumy, casove udaje a delky
 from datetime import date
-# - Type hints and validation metadata.
+# - typove napovedy a metadata validace
 from typing import Annotated, Literal
 
-# - Input validation and schema helpers.
+# - pomocne funkce validace a schemat
 from pydantic import (
+    # - zaklad typovanych schemat pydantic
     BaseModel,
+    # - validace po zakladnim prevodu hodnoty
     AfterValidator,
+    # - nastaveni chovani schematu pydantic
     ConfigDict,
+    # - overovany typ emailove adresy
     EmailStr,
+    # - nastaveni omezeni a vychozich hodnot pole
     Field,
+    # - text skryty pri beznem vypisu
     SecretStr,
+    # - omezeni formatu nebo delky textu
     StringConstraints,
+    # - dekorator kontroly vybranych poli
     field_validator,
+    # - dekorator kontroly souvisejicich poli modelu
     model_validator,
 )
-# - Input validation and schema helpers.
+# - pomocne funkce validace a schemat
 from pydantic.alias_generators import to_camel
-# - Shared planning rule validation schemas.
+# - sdilena schemata pravidel planovani
 from planning_schemas import (
+    # - vstupni schema pravidla spoluprace
     CooperationRuleInput,
+    # - vstupni schema obsazeni smeny
     CoverageProfileInput,
+    # - spolecne schema hranic platnosti pravidla
     DatedRule,
+    # - vstupni schema pracovnich limitu
     LimitRuleInput,
 )
 
 
 # === Method: valid_identifier ===
-# Rejects IDs above the database integer limit.
-# Input value: Field value supplied by Pydantic.
-# Returns: str.
+# odmitne identifikatory nad celochiselnym limitem databaze.
+# vstup value: hodnota pole dodana pydantic
+# vraci: textova hodnota
 def valid_identifier(value: str) -> str:
-    # - Reject ID beyond database range.
-    # - int(): Convert to whole number.
+    # - odmitne identifikator mimo rozsah databaze
+    # - int(): prevede hodnotu na cele cislo
     if int(value) > 2147483647:
-        # - Reject values breaking this rule.
+        # - odmitne hodnoty porusujici pravidlo
         raise ValueError("ID exceeds the database integer range.")
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return value
 
 
-# - String ID with integer bounds.
+# - textovy identifikator s celochiselnymi mezemi
 Identifier = Annotated[
+    # - typ textove hodnoty
     str,
-    # - Check this string against pattern.
-    # - pattern='^[1-9][0-9]{0,9}$': Required text format.
+    # - overi text proti zadanemu vzoru
+    # - pattern='^[1-9][0-9]{0,9}$': pozadovany format textu
     StringConstraints(pattern=r"^[1-9][0-9]{0,9}$"),
+    # - po prevodu textu overi rozsah identifikatoru
     AfterValidator(valid_identifier),
 ]
-# - Required year-month text format.
-# - Check this string against pattern.
-# - pattern='^[0-9]{4}-(0[1-9]|1[0-2])$': Required text format.
+# - pozadovany textovy format rok-mesic
+# - overi text proti zadanemu vzoru
+# - pattern='^[0-9]{4}-(0[1-9]|1[0-2])$': pozadovany format textu
 Month = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
-# - Allowed doctor or nurse values.
+# - povolene hodnoty lekar nebo sestra
 ProfessionType = Literal["doctor", "nurse"]
-# - Allowed frontend request labels.
+# - povolene nazvy pozadavku ve frontendu
 RequestType = Literal[
+    # - textova hodnota zapsana primo v kodu
     "Dovolená",
+    # - textova hodnota zapsana primo v kodu
     "Dostupnost",
+    # - textova hodnota zapsana primo v kodu
     "Nedostupnost",
+    # - textova hodnota zapsana primo v kodu
     "Preference denní",
+    # - textova hodnota zapsana primo v kodu
     "Preference noční",
+    # - textova hodnota zapsana primo v kodu
     "Preferovaná spolupráce",
 ]
-# - Allowed employee request states.
+# - povolene stavy pozadavku zamestnance
 RequestStatus = Literal["draft", "pending", "recorded", "approved", "rejected"]
 
 
 # === Class: ApiModel ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class ApiModel(BaseModel):
-    # - Pydantic parsing and naming settings.
+    # - nastaveni nacitani a nazvu poli pydantic
     model_config = ConfigDict(
-        # - alias_generator: Generate external field names.
-        # - populate_by_name=True: Accept Python field names too.
-        # - extra='forbid': Handling of unknown input fields.
+        # - alias_generator: vytvori nazvy poli pro vnejsi rozhrani
+        # - populate_by_name=true: prijme take interni nazvy poli pythonu
+        # - extra='forbid': zpusob zpracovani neznamych vstupnich poli
         alias_generator=to_camel, populate_by_name=True, extra="forbid"
     )
 
 
 # === Class: ApiResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class ApiResponse(ApiModel):
-    # - Pydantic parsing and naming settings.
+    # - nastaveni nacitani a nazvu poli pydantic
     model_config = ConfigDict(
-        # - alias_generator: Generate external field names.
-        # - populate_by_name=True: Accept Python field names too.
-        # - extra='ignore': Handling of unknown input fields.
+        # - alias_generator: vytvori nazvy poli pro vnejsi rozhrani
+        # - populate_by_name=true: prijme take interni nazvy poli pythonu
+        # - extra='ignore': zpusob zpracovani neznamych vstupnich poli
         alias_generator=to_camel, populate_by_name=True, extra="ignore"
     )
 
 
 # === Class: LoginAccountResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class LoginAccountResponse(ApiResponse):
-    # - Record identifier.
+    # - identifikator zaznamu
     id: str
-    # - Display name.
+    # - zobrazovane jmeno
     name: str
-    # - Account email address.
+    # - emailova adresa uctu
     email: str
-    # - Account permission role.
+    # - role urcujici opravneni uctu
     role: Literal["admin", "staff"]
-    # - Account activation flag.
+    # - priznak aktivniho uctu
     active: bool
-    # - Submitted account password.
+    # - odeslane heslo k uctu
     password: str | None = None
 
 
 # === Class: LoginAccountsResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class LoginAccountsResponse(ApiResponse):
-    # - Rule activation or suspension.
+    # - zapnuti nebo docasne vypnuti pravidla
     enabled: bool
+    # - seznam uctu pro vyvojovy vyber
     accounts: list[LoginAccountResponse]
 
 
 # === Class: LoginRequest ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class LoginRequest(ApiModel):
-    # - Account email address.
+    # - emailova adresa uctu
     email: EmailStr
-    # - Submitted account password.
-    # - Apply Pydantic field validation settings.
-    # - min_length=1: Minimum text or list length.
-    # - max_length=1024: Maximum text or list length.
+    # - odeslane heslo k uctu
+    # - nastaveni overovani pole pomoci pydantic
+    # - min_length=1: nejmensi delka textu nebo seznamu
+    # - max_length=1024: nejvetsi delka textu nebo seznamu
     password: SecretStr = Field(min_length=1, max_length=1024)
 
 
 # === Class: UserResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class UserResponse(ApiResponse):
-    # - Record identifier.
+    # - identifikator zaznamu
     id: Identifier
-    # - Display name.
+    # - zobrazovane jmeno
     name: str
-    # - Account email address.
+    # - emailova adresa uctu
     email: EmailStr
-    # - Account permission role.
+    # - role urcujici opravneni uctu
     role: Literal["admin", "staff"]
-    # - Displayed profession name.
+    # - zobrazovany nazev profese
     profession: str
-    # - Doctor or nurse category.
+    # - kategorie lekar nebo sestra
     profession_type: ProfessionType | None = None
-    # - Employee qualification names.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
+    # - nazvy kvalifikaci zamestnance
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
     qualifications: list[str] = Field(default_factory=list)
 
 
 # === Class: PublicEmployeeResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class PublicEmployeeResponse(ApiResponse):
-    # - Record identifier.
+    # - identifikator zaznamu
     id: Identifier
-    # - Display name.
+    # - zobrazovane jmeno
     name: str
-    # - Displayed profession name.
+    # - zobrazovany nazev profese
     profession: str
-    # - Doctor or nurse category.
+    # - kategorie lekar nebo sestra
     profession_type: ProfessionType
-    # - Employee qualification names.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
+    # - nazvy kvalifikaci zamestnance
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
     qualifications: list[str] = Field(default_factory=list)
-    # - Account activation flag.
+    # - priznak aktivniho uctu
     active: bool
 
 
 # === Class: EmployeeResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class EmployeeResponse(PublicEmployeeResponse):
-    # - Account email address.
+    # - emailova adresa uctu
     email: EmailStr
-    # - Account permission role.
+    # - role urcujici opravneni uctu
     role: Literal["staff"] = "staff"
-    # - Blocked colleague identifiers.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
+    # - identifikatory zakazanych kolegu
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
     blocked_ids: list[Identifier] = Field(default_factory=list)
-    # - Required colleague alternatives.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
+    # - alternativni pozadovani kolegove
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
     required_ids: list[Identifier] = Field(default_factory=list)
-    # - Minimum weekly shift count.
+    # - nejmensi tydenni pocet smen
     min_shifts: int | None = None
-    # - Maximum weekly shift count.
+    # - nejvetsi tydenni pocet smen
     max_shifts: int | None = None
-    # - Maximum working hours.
+    # - nejvetsi pocet pracovnich hodin
     max_hours: float | None = None
-    # - Advanced working limit rules.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
+    # - pokrocila pravidla pracovnich limitu
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
     limit_rules: list[LimitRuleInput] = Field(default_factory=list)
-    # - Advanced colleague relation rules.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
+    # - pokrocila pravidla vztahu s kolegy
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
     cooperation_rules: list[CooperationRuleInput] = Field(default_factory=list)
 
 
 # === Class: EmployeeCreate ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class EmployeeCreate(ApiModel):
-    # - Display name.
-    # - Apply Pydantic field validation settings.
-    # - min_length=1: Minimum text or list length.
-    # - max_length=150: Maximum text or list length.
+    # - zobrazovane jmeno
+    # - nastaveni overovani pole pomoci pydantic
+    # - min_length=1: nejmensi delka textu nebo seznamu
+    # - max_length=150: nejvetsi delka textu nebo seznamu
     name: str = Field(min_length=1, max_length=150)
-    # - Account email address.
+    # - emailova adresa uctu
     email: EmailStr
-    # - Submitted account password.
-    # - Apply Pydantic field validation settings.
-    # - min_length=8: Minimum text or list length.
-    # - max_length=1024: Maximum text or list length.
+    # - odeslane heslo k uctu
+    # - nastaveni overovani pole pomoci pydantic
+    # - min_length=8: nejmensi delka textu nebo seznamu
+    # - max_length=1024: nejvetsi delka textu nebo seznamu
     password: SecretStr = Field(min_length=8, max_length=1024)
-    # - Account permission role.
+    # - role urcujici opravneni uctu
     role: Literal["staff"] = "staff"
-    # - Displayed profession name.
-    # - Apply Pydantic field validation settings.
-    # - min_length=1: Minimum text or list length.
-    # - max_length=100: Maximum text or list length.
+    # - zobrazovany nazev profese
+    # - nastaveni overovani pole pomoci pydantic
+    # - min_length=1: nejmensi delka textu nebo seznamu
+    # - max_length=100: nejvetsi delka textu nebo seznamu
     profession: str = Field(min_length=1, max_length=100)
-    # - Doctor or nurse category.
+    # - kategorie lekar nebo sestra
     profession_type: ProfessionType
-    # - Employee qualification names.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
-    # - max_length=200: Maximum text or list length.
+    # - nazvy kvalifikaci zamestnance
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
+    # - max_length=200: nejvetsi delka textu nebo seznamu
     qualifications: list[str] = Field(default_factory=list, max_length=200)
-    # - Account activation flag.
+    # - priznak aktivniho uctu
     active: bool = True
-    # - Blocked colleague identifiers.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
-    # - max_length=1000: Maximum text or list length.
+    # - identifikatory zakazanych kolegu
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
+    # - max_length=1000: nejvetsi delka textu nebo seznamu
     blocked_ids: list[Identifier] = Field(default_factory=list, max_length=1000)
-    # - Required colleague alternatives.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
-    # - max_length=1000: Maximum text or list length.
+    # - alternativni pozadovani kolegove
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
+    # - max_length=1000: nejvetsi delka textu nebo seznamu
     required_ids: list[Identifier] = Field(default_factory=list, max_length=1000)
-    # - Minimum weekly shift count.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - ge=0: Minimum allowed value, included.
-    # - le=7: Maximum allowed value, included.
+    # - nejmensi tydenni pocet smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=7: nejvetsi povolena hodnota vcetne
     min_shifts: int | None = Field(default=None, ge=0, le=7)
-    # - Maximum weekly shift count.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - ge=0: Minimum allowed value, included.
-    # - le=7: Maximum allowed value, included.
+    # - nejvetsi tydenni pocet smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=7: nejvetsi povolena hodnota vcetne
     max_shifts: int | None = Field(default=None, ge=0, le=7)
-    # - Maximum working hours.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - ge=0: Minimum allowed value, included.
-    # - le=168: Maximum allowed value, included.
-    # - allow_inf_nan=False: Reject infinity and NaN.
+    # - nejvetsi pocet pracovnich hodin
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=168: nejvetsi povolena hodnota vcetne
+    # - allow_inf_nan=false: odmitne nekonecno a neplatne cislo nan
     max_hours: float | None = Field(default=None, ge=0, le=168, allow_inf_nan=False)
-    # - Advanced working limit rules.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
-    # - max_length=200: Maximum text or list length.
+    # - pokrocila pravidla pracovnich limitu
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
+    # - max_length=200: nejvetsi delka textu nebo seznamu
     limit_rules: list[LimitRuleInput] = Field(default_factory=list, max_length=200)
-    # - Advanced colleague relation rules.
-    # - Apply Pydantic field validation settings.
+    # - pokrocila pravidla vztahu s kolegy
+    # - nastaveni overovani pole pomoci pydantic
     cooperation_rules: list[CooperationRuleInput] = Field(
-        # - default_factory: Create a fresh default value.
-        # - max_length=200: Maximum text or list length.
+        # - default_factory: vytvori novou vychozi hodnotu
+        # - max_length=200: nejvetsi delka textu nebo seznamu
         default_factory=list, max_length=200
     )
 
     # === Method: strip_nonempty ===
-    # Removes outer spaces and rejects an empty required value.
-    # Input cls: Current class supplied by Python.
-    # Input value: Field value supplied by Pydantic.
-    # Returns: str.
-    # - Pydantic validates these named fields.
+    # odstrani okrajni mezery a odmitne prazdnou povinnou hodnotu.
+    # vstup cls: aktualni trida dodana pythonem
+    # vstup value: hodnota pole dodana pydantic
+    # vraci: textova hodnota
+    # - pydantic overuje tato pojmenovana pole
     @field_validator("name", "profession")
-    # - Python supplies cls, not self.
+    # - python doda tridu cls misto instance self
     @classmethod
     def strip_nonempty(cls, value: str) -> str:
-        # - Reject empty or whitespace-only text.
+        # - odmitne prazdny text a samotne mezery
         if not value.strip():
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Value must not be blank.")
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return value.strip()
 
     # === Method: clean_qualifications ===
-    # Removes empty names, extra spaces, and repeated qualification names.
-    # Input cls: Current class supplied by Python.
-    # Input values: Field value supplied by Pydantic.
-    # Returns: list[str].
-    # - Pydantic validates these named fields.
+    # odstrani prazdne nazvy, zbytecne mezery a opakovane kvalifikace.
+    # vstup cls: aktualni trida dodana pythonem
+    # vstup values: hodnota pole dodana pydantic
+    # vraci: seznam textovych hodnot
+    # - pydantic overuje tato pojmenovana pole
     @field_validator("qualifications")
-    # - Python supplies cls, not self.
+    # - python doda tridu cls misto instance self
     @classmethod
     def clean_qualifications(cls, values: list[str]) -> list[str]:
-        # - Unique trimmed qualification names.
+        # - jedinecne nazvy kvalifikaci bez okrajnich mezer
         cleaned = list(
-            # - fromkeys(): Remove duplicates while preserving order.
+            # - fromkeys(): odstrani duplicity a zachova poradi
             dict.fromkeys(value.strip() for value in values if value.strip())
         )
-        # - Check count, size, or uniqueness.
-        # - len(): Count text characters or items.
+        # - overi pocet, velikost nebo jedinecnost
+        # - len(): spocita znaky nebo polozky
         if any(len(value) > 150 for value in cleaned):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Qualification names must have at most 150 characters.")
-        # - Return the prepared result.
+        # - vrati pripraveny vysledek
         return cleaned
 
     # === Method: valid_limits ===
-    # Checks that minimums, maximums, and related limit values agree.
-    # Input self: Model instance built by Pydantic.
-    # - Pydantic validates related model fields.
-    # - mode='after': Run after field parsing.
+    # overi vzajemny soulad minim, maxim a souvisejicich limitu.
+    # vstup self: instance modelu sestavena pydantic
+    # - pydantic overuje souvisejici pole modelu
+    # - mode='after': spusti se po nacteni poli
     @model_validator(mode="after")
     def valid_limits(self):
-        # - Check minimum and maximum consistency.
+        # - overi soulad minima a maxima
         if (
+            # - pevna hodnota pouzita v teto operaci
             self.min_shifts is not None
+            # - pevna hodnota pouzita v teto operaci
             and self.max_shifts is not None
+            # - min_shifts: osobni minimum smen za tyden
             and self.min_shifts > self.max_shifts
         ):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Minimum shifts cannot exceed maximum shifts.")
-        # - Reject conflicting colleague relation rules.
-        # - set(): Build collection without duplicate values.
+        # - odmitne rozporna pravidla vztahu kolegu
+        # - set(): vytvori mnozinu bez duplicit
         if set(self.blocked_ids) & set(self.required_ids):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("A colleague cannot be both blocked and required.")
-        # - Return the validated model instance.
+        # - vrati overenou instanci modelu
         return self
 
 
 # === Class: EmployeePatch ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class EmployeePatch(ApiModel):
-    # - Display name.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - min_length=1: Minimum text or list length.
-    # - max_length=150: Maximum text or list length.
+    # - zobrazovane jmeno
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - min_length=1: nejmensi delka textu nebo seznamu
+    # - max_length=150: nejvetsi delka textu nebo seznamu
     name: str | None = Field(default=None, min_length=1, max_length=150)
-    # - Account email address.
+    # - emailova adresa uctu
     email: EmailStr | None = None
-    # - Submitted account password.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - min_length=8: Minimum text or list length.
-    # - max_length=1024: Maximum text or list length.
+    # - odeslane heslo k uctu
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - min_length=8: nejmensi delka textu nebo seznamu
+    # - max_length=1024: nejvetsi delka textu nebo seznamu
     password: SecretStr | None = Field(default=None, min_length=8, max_length=1024)
-    # - Account permission role.
+    # - role urcujici opravneni uctu
     role: Literal["staff"] | None = None
-    # - Displayed profession name.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - min_length=1: Minimum text or list length.
-    # - max_length=100: Maximum text or list length.
+    # - zobrazovany nazev profese
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - min_length=1: nejmensi delka textu nebo seznamu
+    # - max_length=100: nejvetsi delka textu nebo seznamu
     profession: str | None = Field(default=None, min_length=1, max_length=100)
-    # - Doctor or nurse category.
+    # - kategorie lekar nebo sestra
     profession_type: ProfessionType | None = None
-    # - Employee qualification names.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - max_length=200: Maximum text or list length.
+    # - nazvy kvalifikaci zamestnance
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - max_length=200: nejvetsi delka textu nebo seznamu
     qualifications: list[str] | None = Field(default=None, max_length=200)
-    # - Account activation flag.
+    # - priznak aktivniho uctu
     active: bool | None = None
-    # - Blocked colleague identifiers.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - max_length=1000: Maximum text or list length.
+    # - identifikatory zakazanych kolegu
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - max_length=1000: nejvetsi delka textu nebo seznamu
     blocked_ids: list[Identifier] | None = Field(default=None, max_length=1000)
-    # - Required colleague alternatives.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - max_length=1000: Maximum text or list length.
+    # - alternativni pozadovani kolegove
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - max_length=1000: nejvetsi delka textu nebo seznamu
     required_ids: list[Identifier] | None = Field(default=None, max_length=1000)
-    # - Minimum weekly shift count.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - ge=0: Minimum allowed value, included.
-    # - le=7: Maximum allowed value, included.
+    # - nejmensi tydenni pocet smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=7: nejvetsi povolena hodnota vcetne
     min_shifts: int | None = Field(default=None, ge=0, le=7)
-    # - Maximum weekly shift count.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - ge=0: Minimum allowed value, included.
-    # - le=7: Maximum allowed value, included.
+    # - nejvetsi tydenni pocet smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=7: nejvetsi povolena hodnota vcetne
     max_shifts: int | None = Field(default=None, ge=0, le=7)
-    # - Maximum working hours.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - ge=0: Minimum allowed value, included.
-    # - le=168: Maximum allowed value, included.
-    # - allow_inf_nan=False: Reject infinity and NaN.
+    # - nejvetsi pocet pracovnich hodin
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=168: nejvetsi povolena hodnota vcetne
+    # - allow_inf_nan=false: odmitne nekonecno a neplatne cislo nan
     max_hours: float | None = Field(default=None, ge=0, le=168, allow_inf_nan=False)
-    # - Advanced working limit rules.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - max_length=200: Maximum text or list length.
+    # - pokrocila pravidla pracovnich limitu
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - max_length=200: nejvetsi delka textu nebo seznamu
     limit_rules: list[LimitRuleInput] | None = Field(default=None, max_length=200)
-    # - Advanced colleague relation rules.
-    # - Apply Pydantic field validation settings.
+    # - pokrocila pravidla vztahu s kolegy
+    # - nastaveni overovani pole pomoci pydantic
     cooperation_rules: list[CooperationRuleInput] | None = Field(
-        # - default=None: Value when field is omitted.
-        # - max_length=200: Maximum text or list length.
+        # - default=none: hodnota pri vynechani pole
+        # - max_length=200: nejvetsi delka textu nebo seznamu
         default=None, max_length=200
     )
 
     # === Method: empty_password ===
-    # Treats an empty password as no password change.
-    # Input cls: Current class supplied by Python.
-    # Input value: Field value supplied by Pydantic.
-    # - Pydantic validates these named fields.
-    # - mode='before': Run before field parsing.
+    # prazdne heslo povazuje za ponechani soucasneho hesla.
+    # vstup cls: aktualni trida dodana pythonem
+    # vstup value: hodnota pole dodana pydantic
+    # - pydantic overuje tato pojmenovana pole
+    # - mode='before': spusti se pred nactenim pole
     @field_validator("password", mode="before")
-    # - Python supplies cls, not self.
+    # - python doda tridu cls misto instance self
     @classmethod
     def empty_password(cls, value):
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return None if value == "" else value
 
     # === Method: strip_nonempty ===
-    # Removes outer spaces and rejects an empty required value.
-    # Input cls: Current class supplied by Python.
-    # Input value: Field value supplied by Pydantic.
-    # - Pydantic validates these named fields.
+    # odstrani okrajni mezery a odmitne prazdnou povinnou hodnotu.
+    # vstup cls: aktualni trida dodana pythonem
+    # vstup value: hodnota pole dodana pydantic
+    # - pydantic overuje tato pojmenovana pole
     @field_validator("name", "profession")
-    # - Python supplies cls, not self.
+    # - python doda tridu cls misto instance self
     @classmethod
     def strip_nonempty(cls, value):
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return EmployeeCreate.strip_nonempty(value) if value is not None else value
 
     # === Method: clean_qualifications ===
-    # Removes empty names, extra spaces, and repeated qualification names.
-    # Input cls: Current class supplied by Python.
-    # Input value: Field value supplied by Pydantic.
-    # - Pydantic validates these named fields.
+    # odstrani prazdne nazvy, zbytecne mezery a opakovane kvalifikace.
+    # vstup cls: aktualni trida dodana pythonem
+    # vstup value: hodnota pole dodana pydantic
+    # - pydantic overuje tato pojmenovana pole
     @field_validator("qualifications")
-    # - Python supplies cls, not self.
+    # - python doda tridu cls misto instance self
     @classmethod
     def clean_qualifications(cls, value):
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return (
+            # - pevna hodnota pouzita v teto operaci
             EmployeeCreate.clean_qualifications(value) if value is not None else value
         )
 
     # === Method: valid_changes ===
-    # Checks the supplied update fields and rejects conflicting values.
-    # Input self: Model instance built by Pydantic.
-    # - Pydantic validates related model fields.
-    # - mode='after': Run after field parsing.
+    # overi dodana pole aktualizace a odmitne rozpory.
+    # vstup self: instance modelu sestavena pydantic
+    # - pydantic overuje souvisejici pole modelu
+    # - mode='after': spusti se po nacteni poli
     @model_validator(mode="after")
     def valid_changes(self):
-        # - Process each item or condition.
+        # - projde jednotlive polozky nebo podminky
         for name in self.model_fields_set - {
+            # - textova hodnota zapsana primo v kodu
             "password",
+            # - textova hodnota zapsana primo v kodu
             "min_shifts",
+            # - textova hodnota zapsana primo v kodu
             "max_shifts",
+            # - textova hodnota zapsana primo v kodu
             "max_hours",
         }:
-            # - Check whether value is missing.
-            # - getattr(): Read attribute using its name.
+            # - overi chybejici hodnotu
+            # - getattr(): nacte atribut podle jeho nazvu
             if getattr(self, name) is None:
-                # - Reject values breaking this rule.
+                # - odmitne hodnoty porusujici pravidlo
                 raise ValueError(f"{name} cannot be null.")
-        # - Check minimum and maximum consistency.
+        # - overi soulad minima a maxima
         if (
+            # - pevna hodnota pouzita v teto operaci
             self.min_shifts is not None
+            # - pevna hodnota pouzita v teto operaci
             and self.max_shifts is not None
+            # - min_shifts: osobni minimum smen za tyden
             and self.min_shifts > self.max_shifts
         ):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Minimum shifts cannot exceed maximum shifts.")
-        # - Reject conflicting colleague relation rules.
-        # - set(): Build collection without duplicate values.
+        # - odmitne rozporna pravidla vztahu kolegu
+        # - set(): vytvori mnozinu bez duplicit
         if set(self.blocked_ids or []) & set(self.required_ids or []):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("A colleague cannot be both blocked and required.")
-        # - Return the validated model instance.
+        # - vrati overenou instanci modelu
         return self
 
 
 # === Class: RequestCreate ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class RequestCreate(ApiModel):
-    # - Employee account identifier.
+    # - identifikator uctu zamestnance
     employee_id: Identifier | None = None
-    # - Request label from frontend.
-    # - Apply Pydantic field validation settings.
-    # - alias='type': External JSON or header name.
+    # - nazev pozadavku z frontendu
+    # - nastaveni overovani pole pomoci pydantic
+    # - alias='type': vnejsi nazev v json nebo hlavicce
     request_type: RequestType = Field(alias="type")
-    # - Inclusive range start date.
-    # - Apply Pydantic field validation settings.
-    # - alias='from': External JSON or header name.
+    # - prvni datum intervalu vcetne
+    # - nastaveni overovani pole pomoci pydantic
+    # - alias='from': vnejsi nazev v json nebo hlavicce
     from_date: date = Field(alias="from")
-    # - Inclusive range end date.
-    # - Apply Pydantic field validation settings.
-    # - alias='to': External JSON or header name.
+    # - posledni datum intervalu vcetne
+    # - nastaveni overovani pole pomoci pydantic
+    # - alias='to': vnejsi nazev v json nebo hlavicce
     to_date: date = Field(alias="to")
-    # - Day, night, or both.
+    # - denni, nocni nebo oba typy
     shift_type: Literal["day", "night", "both"] = "both"
-    # - Current record state.
+    # - aktualni stav zaznamu
     status: RequestStatus = "draft"
-    # - Related employee identifier.
+    # - identifikator propojeneho zamestnance
     colleague_id: Identifier | None = None
-    # - Repeat request by weekday.
+    # - opakuje pozadavek podle dne tydne
     recurring: bool = False
-    # - Repeated weekdays, Monday is zero.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=6: Maximum allowed value, included.
+    # - opakovane dny, pondeli je nula
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=6: nejvetsi povolena hodnota vcetne
     recurring_days: list[Annotated[int, Field(ge=0, le=6)]] = Field(
-        # - default_factory: Create a fresh default value.
-        # - max_length=7: Maximum text or list length.
+        # - default_factory: vytvori novou vychozi hodnotu
+        # - max_length=7: nejvetsi delka textu nebo seznamu
         default_factory=list, max_length=7
     )
 
     # === Method: empty_colleague ===
-    # Converts an empty colleague ID into None.
-    # Input cls: Current class supplied by Python.
-    # Input value: Field value supplied by Pydantic.
-    # - Pydantic validates these named fields.
-    # - mode='before': Run before field parsing.
+    # prevede prazdny identifikator kolegy na none.
+    # vstup cls: aktualni trida dodana pythonem
+    # vstup value: hodnota pole dodana pydantic
+    # - pydantic overuje tato pojmenovana pole
+    # - mode='before': spusti se pred nactenim pole
     @field_validator("colleague_id", mode="before")
-    # - Python supplies cls, not self.
+    # - python doda tridu cls misto instance self
     @classmethod
     def empty_colleague(cls, value):
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return None if value == "" else value
 
     # === Method: valid_request ===
-    # Checks request dates, colleagues, and repeated weekday settings.
-    # Input self: Model instance built by Pydantic.
-    # - Pydantic validates related model fields.
-    # - mode='after': Run after field parsing.
+    # overi data pozadavku, kolegy a nastaveni opakovanych dnu.
+    # vstup self: instance modelu sestavena pydantic
+    # - pydantic overuje souvisejici pole modelu
+    # - mode='after': spusti se po nacteni poli
     @model_validator(mode="after")
     def valid_request(self):
-        # - Check date range validity.
+        # - overi platnost intervalu dat
         if self.from_date > self.to_date:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Start date cannot be after end date.")
-        # - Apply colleague-request validation rules.
+        # - uplatni validaci pozadavku na kolegu
         if self.request_type == "Preferovaná spolupráce":
-            # - Check selected colleague and ownership.
+            # - overi vybraneho kolegu a vlastnictvi
             if self.colleague_id is None or self.colleague_id == self.employee_id:
-                # - Reject values breaking this rule.
+                # - odmitne hodnoty porusujici pravidlo
                 raise ValueError("Select another employee as the colleague.")
+        # - jinak se provede tato nahradni vetev
         else:
-            # - Related employee identifier.
+            # - identifikator propojeneho zamestnance
             self.colleague_id = None
-        # - Check repeated request weekday rules.
-        # - len(): Count text characters or items.
-        # - set(): Build collection without duplicate values.
+        # - overi dny opakovaneho pozadavku
+        # - len(): spocita znaky nebo polozky
+        # - set(): vytvori mnozinu bez duplicit
         if len(set(self.recurring_days)) != len(self.recurring_days):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Weekdays must not repeat.")
-        # - Check repeated request weekday rules.
+        # - overi dny opakovaneho pozadavku
         if self.recurring and not self.recurring_days:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Recurring requests need at least one weekday.")
-        # - Check repeated request weekday rules.
+        # - overi dny opakovaneho pozadavku
         if not self.recurring:
-            # - Repeated weekdays, Monday is zero.
+            # - opakovane dny, pondeli je nula
             self.recurring_days = []
-        # - Return the validated model instance.
+        # - vrati overenou instanci modelu
         return self
 
 
 # === Class: RequestPatch ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class RequestPatch(ApiModel):
-    # - Employee account identifier.
+    # - identifikator uctu zamestnance
     employee_id: Identifier | None = None
-    # - Request label from frontend.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - alias='type': External JSON or header name.
+    # - nazev pozadavku z frontendu
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - alias='type': vnejsi nazev v json nebo hlavicce
     request_type: RequestType | None = Field(default=None, alias="type")
-    # - Inclusive range start date.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - alias='from': External JSON or header name.
+    # - prvni datum intervalu vcetne
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - alias='from': vnejsi nazev v json nebo hlavicce
     from_date: date | None = Field(default=None, alias="from")
-    # - Inclusive range end date.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - alias='to': External JSON or header name.
+    # - posledni datum intervalu vcetne
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - alias='to': vnejsi nazev v json nebo hlavicce
     to_date: date | None = Field(default=None, alias="to")
-    # - Day, night, or both.
+    # - denni, nocni nebo oba typy
     shift_type: Literal["day", "night", "both"] | None = None
-    # - Current record state.
+    # - aktualni stav zaznamu
     status: RequestStatus | None = None
-    # - Related employee identifier.
+    # - identifikator propojeneho zamestnance
     colleague_id: Identifier | None = None
-    # - Repeat request by weekday.
+    # - opakuje pozadavek podle dne tydne
     recurring: bool | None = None
-    # - Repeated weekdays, Monday is zero.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=6: Maximum allowed value, included.
+    # - opakovane dny, pondeli je nula
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=6: nejvetsi povolena hodnota vcetne
     recurring_days: list[Annotated[int, Field(ge=0, le=6)]] | None = Field(
-        # - default=None: Value when field is omitted.
-        # - max_length=7: Maximum text or list length.
+        # - default=none: hodnota pri vynechani pole
+        # - max_length=7: nejvetsi delka textu nebo seznamu
         default=None, max_length=7
     )
 
     # === Method: empty_colleague ===
-    # Converts an empty colleague ID into None.
-    # Input cls: Current class supplied by Python.
-    # Input value: Field value supplied by Pydantic.
-    # - Pydantic validates these named fields.
-    # - mode='before': Run before field parsing.
+    # prevede prazdny identifikator kolegy na none.
+    # vstup cls: aktualni trida dodana pythonem
+    # vstup value: hodnota pole dodana pydantic
+    # - pydantic overuje tato pojmenovana pole
+    # - mode='before': spusti se pred nactenim pole
     @field_validator("colleague_id", mode="before")
-    # - Python supplies cls, not self.
+    # - python doda tridu cls misto instance self
     @classmethod
     def empty_colleague(cls, value):
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return None if value == "" else value
 
     # === Method: valid_changes ===
-    # Checks the supplied update fields and rejects conflicting values.
-    # Input self: Model instance built by Pydantic.
-    # - Pydantic validates related model fields.
-    # - mode='after': Run after field parsing.
+    # overi dodana pole aktualizace a odmitne rozpory.
+    # vstup self: instance modelu sestavena pydantic
+    # - pydantic overuje souvisejici pole modelu
+    # - mode='after': spusti se po nacteni poli
     @model_validator(mode="after")
     def valid_changes(self):
-        # - Process each item or condition.
+        # - projde jednotlive polozky nebo podminky
         for name in self.model_fields_set - {"colleague_id"}:
-            # - Check whether value is missing.
-            # - getattr(): Read attribute using its name.
+            # - overi chybejici hodnotu
+            # - getattr(): nacte atribut podle jeho nazvu
             if getattr(self, name) is None:
-                # - Reject values breaking this rule.
+                # - odmitne hodnoty porusujici pravidlo
                 raise ValueError(f"{name} cannot be null.")
-        # - Check date range validity.
+        # - overi platnost intervalu dat
         if (
+            # - pevna hodnota pouzita v teto operaci
             self.from_date is not None
+            # - pevna hodnota pouzita v teto operaci
             and self.to_date is not None
+            # - to_date: konec intervalu vcetne
             and self.from_date > self.to_date
         ):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Start date cannot be after end date.")
-        # - Check repeated request weekday rules.
-        # - len(): Count text characters or items.
-        # - set(): Build collection without duplicate values.
+        # - overi dny opakovaneho pozadavku
+        # - len(): spocita znaky nebo polozky
+        # - set(): vytvori mnozinu bez duplicit
         if self.recurring_days is not None and len(set(self.recurring_days)) != len(
+            # - recurring_days: cisla opakovanych dnu od pondeli
             self.recurring_days
         ):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Weekdays must not repeat.")
-        # - Check repeated request weekday rules.
+        # - overi dny opakovaneho pozadavku
         if self.recurring is True and self.recurring_days == []:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Recurring requests need at least one weekday.")
-        # - Return the validated model instance.
+        # - vrati overenou instanci modelu
         return self
 
 
 # === Class: RequestDecision ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class RequestDecision(ApiModel):
-    # - Current record state.
+    # - aktualni stav zaznamu
     status: Literal["approved", "rejected"]
 
 
 # === Class: RequestResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class RequestResponse(RequestCreate, ApiResponse):
-    # - Record identifier.
+    # - identifikator zaznamu
     id: Identifier
-    # - Employee account identifier.
+    # - identifikator uctu zamestnance
     employee_id: Identifier
 
 
 # === Class: SettingsPayload ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class SettingsPayload(ApiModel):
-    # - Required day shift staffing.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=100: Maximum allowed value, included.
+    # - pozadovany pocet lidi v denni smene
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=100: nejvetsi povolena hodnota vcetne
     day_total: int = Field(ge=0, le=100)
-    # - Required night shift staffing.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=100: Maximum allowed value, included.
+    # - pozadovany pocet lidi v nocni smene
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=100: nejvetsi povolena hodnota vcetne
     night_total: int = Field(ge=0, le=100)
-    # - Required daytime doctor count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=100: Maximum allowed value, included.
+    # - pozadovany pocet lekaru pres den
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=100: nejvetsi povolena hodnota vcetne
     day_doctors: int = Field(ge=0, le=100)
-    # - Required nighttime doctor count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=100: Maximum allowed value, included.
+    # - pozadovany pocet lekaru v noci
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=100: nejvetsi povolena hodnota vcetne
     night_doctors: int = Field(ge=0, le=100)
-    # - Required daytime nurse count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=100: Maximum allowed value, included.
+    # - pozadovany pocet sester pres den
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=100: nejvetsi povolena hodnota vcetne
     day_nurses: int = Field(ge=0, le=100)
-    # - Required nighttime nurse count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=100: Maximum allowed value, included.
+    # - pozadovany pocet sester v noci
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=100: nejvetsi povolena hodnota vcetne
     night_nurses: int = Field(ge=0, le=100)
-    # - Days before planning starts.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=60: Maximum allowed value, included.
+    # - pocet dnu pred zacatkem planovani
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=60: nejvetsi povolena hodnota vcetne
     cutoff_days: int = Field(ge=0, le=60)
-    # - Shared staffing day category.
+    # - spolecna kategorie dne pro obsazeni
     coverage: Literal["weekdays", "weekends"]
-    # - Weekly or period limits.
+    # - limity za tyden nebo obdobi
     limit_scope: Literal["week", "period"]
-    # - Minimum day shift count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=31: Maximum allowed value, included.
+    # - nejmensi pocet dennich smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=31: nejvetsi povolena hodnota vcetne
     min_day: int = Field(ge=0, le=31)
-    # - Maximum day shift count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=31: Maximum allowed value, included.
+    # - nejvetsi pocet dennich smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=31: nejvetsi povolena hodnota vcetne
     max_day: int = Field(ge=0, le=31)
-    # - Minimum night shift count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=31: Maximum allowed value, included.
+    # - nejmensi pocet nocnich smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=31: nejvetsi povolena hodnota vcetne
     min_night: int = Field(ge=0, le=31)
-    # - Maximum night shift count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=31: Maximum allowed value, included.
+    # - nejvetsi pocet nocnich smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=31: nejvetsi povolena hodnota vcetne
     max_night: int = Field(ge=0, le=31)
-    # - Minimum total shift count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=62: Maximum allowed value, included.
+    # - nejmensi celkovy pocet smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=62: nejvetsi povolena hodnota vcetne
     min_total: int = Field(ge=0, le=62)
-    # - Maximum total shift count.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=62: Maximum allowed value, included.
+    # - nejvetsi celkovy pocet smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=62: nejvetsi povolena hodnota vcetne
     max_total: int = Field(ge=0, le=62)
-    # - Maximum working hours.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=744: Maximum allowed value, included.
-    # - allow_inf_nan=False: Reject infinity and NaN.
+    # - nejvetsi pocet pracovnich hodin
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=744: nejvetsi povolena hodnota vcetne
+    # - allow_inf_nan=false: odmitne nekonecno a neplatne cislo nan
     max_hours: float = Field(ge=0, le=744, allow_inf_nan=False)
-    # - Maximum consecutive day shifts.
-    # - Apply Pydantic field validation settings.
-    # - ge=1: Minimum allowed value, included.
-    # - le=31: Maximum allowed value, included.
+    # - nejvetsi pocet dennich smen za sebou
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=1: nejmensi povolena hodnota vcetne
+    # - le=31: nejvetsi povolena hodnota vcetne
     max_consecutive_days: int = Field(ge=1, le=31)
-    # - Maximum consecutive night shifts.
-    # - Apply Pydantic field validation settings.
-    # - ge=1: Minimum allowed value, included.
-    # - le=31: Maximum allowed value, included.
+    # - nejvetsi pocet nocnich smen za sebou
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=1: nejmensi povolena hodnota vcetne
+    # - le=31: nejvetsi povolena hodnota vcetne
     max_consecutive_nights: int = Field(ge=1, le=31)
-    # - Enable minimum rest rule.
+    # - zapne pravidlo minimalniho odpocinku
     rest_enabled: bool
-    # - Minimum rest in hours.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=72: Maximum allowed value, included.
-    # - allow_inf_nan=False: Reject infinity and NaN.
+    # - minimalni odpocinek v hodinach
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=72: nejvetsi povolena hodnota vcetne
+    # - allow_inf_nan=false: odmitne nekonecno a neplatne cislo nan
     rest_hours: float = Field(ge=0, le=72, allow_inf_nan=False)
-    # - Prevent same-day double shifts.
+    # - zakaze dve smeny v jednom dni
     no_double: bool
-    # - Prevent day after night.
+    # - zakaze denni smenu po nocni
     no_day_after_night: bool
-    # - Required qualification name.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - max_length=150: Maximum text or list length.
+    # - nazev pozadovane kvalifikace
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - max_length=150: nejvetsi delka textu nebo seznamu
     qualification: str | None = Field(default=None, max_length=150)
-    # - Qualified doctors required daytime.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=100: Maximum allowed value, included.
+    # - pozadovany pocet kvalifikovanych lekaru pres den
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=100: nejvetsi povolena hodnota vcetne
     qualification_day: int = Field(ge=0, le=100)
-    # - Qualified doctors required nighttime.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
-    # - le=100: Maximum allowed value, included.
+    # - pozadovany pocet kvalifikovanych lekaru v noci
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
+    # - le=100: nejvetsi povolena hodnota vcetne
     qualification_night: int = Field(ge=0, le=100)
-    # - Four staffing profile combinations.
-    # - Apply Pydantic field validation settings.
+    # - ctyri kombinace profilu obsazeni
+    # - nastaveni overovani pole pomoci pydantic
     coverage_profiles: list[CoverageProfileInput] = Field(
-        # - default_factory: Create a fresh default value.
-        # - max_length=4: Maximum text or list length.
+        # - default_factory: vytvori novou vychozi hodnotu
+        # - max_length=4: nejvetsi delka textu nebo seznamu
         default_factory=list, max_length=4
     )
-    # - Advanced working limit rules.
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
-    # - max_length=200: Maximum text or list length.
+    # - pokrocila pravidla pracovnich limitu
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
+    # - max_length=200: nejvetsi delka textu nebo seznamu
     limit_rules: list[LimitRuleInput] = Field(default_factory=list, max_length=200)
 
     # === Method: valid_settings ===
-    # Checks staffing profiles, shift limits, rest, and qualification settings.
-    # Input self: Model instance built by Pydantic.
-    # - Pydantic validates related model fields.
-    # - mode='after': Run after field parsing.
+    # overi profily obsazeni, limity smen, odpocinek a kvalifikace.
+    # vstup self: instance modelu sestavena pydantic
+    # - pydantic overuje souvisejici pole modelu
+    # - mode='after': spusti se po nacteni poli
     @model_validator(mode="after")
     def valid_settings(self):
-        # - Validate all four staffing combinations.
+        # - overi vsechny ctyri kombinace obsazeni
         if self.coverage_profiles:
-            # - Required keys for validation.
-            # - Comprehension: Build collection using loop.
+            # - klice vyzadovane pro validaci
+            # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
             keys = {(p.day_kind, p.shift_type) for p in self.coverage_profiles}
-            # - Require four unique staffing combinations.
-            # - Comprehension: Build collection using loop.
+            # - vyzaduje ctyri ruzne kombinace obsazeni
+            # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
             if keys != {
+                # - textova hodnota zapsana primo v kodu
                 (d, s) for d in ("weekdays", "weekends") for s in ("day", "night")
             }:
-                # - Reject values breaking this rule.
+                # - odmitne hodnoty porusujici pravidlo
                 raise ValueError("Supply all four distinct staffing profiles.")
-        # - Check minimum and maximum consistency.
+        # - overi soulad minima a maxima
         if (
+            # - rozpozna denni minimum prevysujici maximum
             self.min_day > self.max_day
+            # - pripadne staci splneni teto dalsi podminky
             or self.min_night > self.max_night
+            # - pripadne staci splneni teto dalsi podminky
             or self.min_total > self.max_total
         ):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Minimum shifts cannot exceed maximum shifts.")
-        # - Check required rest duration.
+        # - overi pozadovanou delku odpocinku
         if self.rest_enabled and self.rest_hours < 12:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Enabled rest must be at least 12 hours.")
-        # - Required qualification name.
+        # - nazev pozadovane kvalifikace
         self.qualification = self.qualification.strip() if self.qualification else None
-        # - Require qualification for nonzero staffing.
+        # - nenulove obsazeni vyzaduje kvalifikaci
         if not self.qualification and (
+            # - zjisti, zda nektera smena vyzaduje kvalifikaci
             self.qualification_day or self.qualification_night
         ):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Choose a qualification for nonzero qualification counts.")
-        # - Return the validated model instance.
+        # - vrati overenou instanci modelu
         return self
 
 
 # === Class: PlanningInput ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class PlanningInput(DatedRule):
-    # - Planning month key.
+    # - klic planovaneho mesice
     month: Month
 
     # === Method: planning_range ===
-    # Fills missing month dates and checks the planning range.
-    # Input self: Model instance built by Pydantic.
-    # - Pydantic validates related model fields.
-    # - mode='after': Run after field parsing.
+    # doplni chybejici data mesice a overi planovany interval.
+    # vstup self: instance modelu sestavena pydantic
+    # - pydantic overuje souvisejici pole modelu
+    # - mode='after': spusti se po nacteni poli
     @model_validator(mode="after")
     def planning_range(self):
-        # - Starting date or file offset.
+        # - pocatecni datum nebo pozice v souboru
         start = date.fromisoformat(self.month + "-01")
-        # - Check date range validity.
+        # - overi platnost intervalu dat
         if self.from_date is None:
-            # - Inclusive range start date.
+            # - prvni datum intervalu vcetne
             self.from_date = start
-            # - Inclusive range end date.
+            # - posledni datum intervalu vcetne
             self.to_date = start.replace(day=monthrange(start.year, start.month)[1])
-        # - Check date range validity.
+        # - overi platnost intervalu dat
         if self.from_date.strftime("%Y-%m") != self.month:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("The month must match the period start.")
-        # - Check date range validity.
+        # - overi platnost intervalu dat
         if (self.to_date - self.from_date).days >= 366:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Planning periods may contain at most 366 days.")
-        # - Return the validated model instance.
+        # - vrati overenou instanci modelu
         return self
 
 
 # === Class: GenerationStart ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class GenerationStart(PlanningInput):
-    # - Planning month key.
+    # - klic planovaneho mesice
     month: Month
-    # - Requested worker process count.
-    # - Apply Pydantic field validation settings.
-    # - ge=1: Minimum allowed value, included.
-    # - le=32: Maximum allowed value, included.
-    processes: int = Field(ge=1, le=32)
-    # - Processing or generation mode.
+    # - pozadovany pocet pracovnich procesu
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=1: nejmensi povolena hodnota vcetne
+    # - le=32: nejvetsi povolena hodnota vcetne
+    processes: int | None = Field(default=None, ge=1, le=32)
+    # - rezim zpracovani nebo generovani
     mode: Literal["UNLIMITED", "LIMIT", "TIMEOUT"]
-    # - Maximum requested solution count.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - ge=1: Minimum allowed value, included.
-    # - le=100: Maximum allowed value, included.
+    # - nejvyssi pozadovany pocet reseni
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - ge=1: nejmensi povolena hodnota vcetne
+    # - le=100: nejvetsi povolena hodnota vcetne
     limit: int | None = Field(default=None, ge=1, le=100)
-    # - Generation time limit.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - ge=1: Minimum allowed value, included.
-    # - le=3600: Maximum allowed value, included.
+    # - casovy limit generovani
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - ge=1: nejmensi povolena hodnota vcetne
+    # - le=3600: nejvetsi povolena hodnota vcetne
     timeout: int | None = Field(default=None, ge=1, le=3600)
 
     # === Method: real_month ===
-    # Checks that the supplied year and month exist.
-    # Input cls: Current class supplied by Python.
-    # Input value: Field value supplied by Pydantic.
-    # - Pydantic validates these named fields.
+    # overi existenci zadaneho roku a mesice.
+    # vstup cls: aktualni trida dodana pythonem
+    # vstup value: hodnota pole dodana pydantic
+    # - pydantic overuje tato pojmenovana pole
     @field_validator("month")
-    # - Python supplies cls, not self.
+    # - python doda tridu cls misto instance self
     @classmethod
     def real_month(cls, value):
+        # - overi existenci mesice pridanim prvniho dne
         date.fromisoformat(value + "-01")
-        # - Return the prepared result.
+        # - vrati pripraveny vysledek
         return value
 
     # === Method: mode_configuration ===
-    # Requires the active generation limit and clears unused options.
-    # Input self: Model instance built by Pydantic.
-    # - Pydantic validates related model fields.
-    # - mode='after': Run after field parsing.
+    # vyzaduje limit zvoleneho rezimu a vymaze nepouzite volby.
+    # vstup self: instance modelu sestavena pydantic
+    # - pydantic overuje souvisejici pole modelu
+    # - mode='after': spusti se po nacteni poli
     @model_validator(mode="after")
     def mode_configuration(self):
-        # - Check selected generation stopping mode.
+        # - overi zvoleny zpusob zastaveni generovani
         if self.mode == "LIMIT" and self.limit is None:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("LIMIT mode requires limit.")
-        # - Check selected generation stopping mode.
+        # - overi zvoleny zpusob zastaveni generovani
         if self.mode == "TIMEOUT" and self.timeout is None:
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("TIMEOUT mode requires timeout.")
-        # - Check selected generation stopping mode.
+        # - overi zvoleny zpusob zastaveni generovani
         if self.mode != "LIMIT":
-            # - Maximum requested solution count.
+            # - nejvyssi pozadovany pocet reseni
             self.limit = None
-        # - Check selected generation stopping mode.
+        # - overi zvoleny zpusob zastaveni generovani
         if self.mode != "TIMEOUT":
-            # - Generation time limit.
+            # - casovy limit generovani
             self.timeout = None
-        # - Return the validated model instance.
+        # - vrati overenou instanci modelu
         return self
 
 
 # === Class: GenerationControl ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class GenerationControl(ApiModel):
-    # - Requested control or exchange action.
+    # - pozadovana ridici akce nebo akce vymeny
     action: Literal["pause", "resume", "stop"]
 
 
 # === Class: ShiftUpdate ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class ShiftUpdate(ApiModel):
-    # - Assigned employee identifiers.
-    # - Apply Pydantic field validation settings.
-    # - max_length=1000: Maximum text or list length.
+    # - identifikatory prirazenych zamestnancu
+    # - nastaveni overovani pole pomoci pydantic
+    # - max_length=1000: nejvetsi delka textu nebo seznamu
     employee_ids: list[Identifier] = Field(max_length=1000)
 
     # === Method: unique_employees ===
-    # Rejects repeated employee IDs in one shift.
-    # Input cls: Current class supplied by Python.
-    # Input value: Field value supplied by Pydantic.
-    # - Pydantic validates these named fields.
+    # odmitne opakovany identifikator zamestnance v jedne smene.
+    # vstup cls: aktualni trida dodana pythonem
+    # vstup value: hodnota pole dodana pydantic
+    # - pydantic overuje tato pojmenovana pole
     @field_validator("employee_ids")
-    # - Python supplies cls, not self.
+    # - python doda tridu cls misto instance self
     @classmethod
     def unique_employees(cls, value):
-        # - Check count, size, or uniqueness.
-        # - len(): Count text characters or items.
-        # - set(): Build collection without duplicate values.
+        # - overi pocet, velikost nebo jedinecnost
+        # - len(): spocita znaky nebo polozky
+        # - set(): vytvori mnozinu bez duplicit
         if len(value) != len(set(value)):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Employee IDs must not repeat.")
-        # - Return the prepared result.
+        # - vrati pripraveny vysledek
         return value
 
 
 # === Class: SwapSelection ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class SwapSelection(ApiModel):
-    # - Employee account identifier.
+    # - identifikator uctu zamestnance
     employee_id: Identifier
-    # - Related shift identifier.
+    # - identifikator souvisejici smeny
     shift_id: Identifier
 
 
 # === Class: SwapCreate ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class SwapCreate(ApiModel):
-    # - Sender offered shift identifier.
+    # - identifikator nabizene smeny odesilatele
     offered_shift_id: Identifier
-    # - Recipient and target shift pairs.
-    # - Apply Pydantic field validation settings.
-    # - min_length=1: Minimum text or list length.
-    # - max_length=1000: Maximum text or list length.
+    # - dvojice prijemcu a cilovych smen
+    # - nastaveni overovani pole pomoci pydantic
+    # - min_length=1: nejmensi delka textu nebo seznamu
+    # - max_length=1000: nejvetsi delka textu nebo seznamu
     candidates: list[SwapSelection] = Field(min_length=1, max_length=1000)
 
     # === Method: unique_candidates ===
-    # Rejects repeated recipients and duplicate swap selections.
-    # Input self: Model instance built by Pydantic.
-    # - Pydantic validates related model fields.
-    # - mode='after': Run after field parsing.
+    # odmitne opakovane prijemce a duplicitni vybery vymeny.
+    # vstup self: instance modelu sestavena pydantic
+    # - pydantic overuje souvisejici pole modelu
+    # - mode='after': spusti se po nacteni poli
     @model_validator(mode="after")
     def unique_candidates(self):
-        # - Comprehension: Build collection using loop.
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         ids = [candidate.employee_id for candidate in self.candidates]
-        # - Check count, size, or uniqueness.
-        # - len(): Count text characters or items.
-        # - set(): Build collection without duplicate values.
+        # - overi pocet, velikost nebo jedinecnost
+        # - len(): spocita znaky nebo polozky
+        # - set(): vytvori mnozinu bez duplicit
         if len(ids) != len(set(ids)):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Each recipient can appear only once.")
-        # - Reject exchange with same shift.
+        # - odmitne vymenu za stejnou smenu
         if any(
+            # - offered_shift_id: identifikator nabizene smeny
             candidate.shift_id == self.offered_shift_id for candidate in self.candidates
         ):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Offered and target shifts must differ.")
-        # - Return the validated model instance.
+        # - vrati overenou instanci modelu
         return self
 
 
 # === Class: SwapRespond ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class SwapRespond(ApiModel):
-    # - Requested control or exchange action.
+    # - pozadovana ridici akce nebo akce vymeny
     action: Literal["accept", "reject", "cancel"]
 
 
 # === Class: ShiftResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class ShiftResponse(ApiResponse):
-    # - Record identifier.
+    # - identifikator zaznamu
     id: Identifier
+    # - kalendarni datum smeny
     date: date
+    # - povoleny typ denni nebo nocni
     type: Literal["day", "night"]
-    # - Assigned employee identifiers.
+    # - identifikatory prirazenych zamestnancu
     employee_ids: list[Identifier]
 
 
 # === Class: ScheduleResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class ScheduleResponse(ApiResponse):
-    # - Record identifier.
+    # - identifikator zaznamu
     id: Identifier
-    # - Planning month key.
+    # - klic planovaneho mesice
     month: Month
-    # - Display name.
+    # - zobrazovane jmeno
     name: str
-    # - Current record state.
+    # - aktualni stav zaznamu
     status: Literal["draft", "published"]
+    # - seznam odpovedi s udaji smen
     shifts: list[ShiftResponse]
-    # - Inclusive range start date.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - alias='from': External JSON or header name.
+    # - prvni datum intervalu vcetne
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - alias='from': vnejsi nazev v json nebo hlavicce
     from_date: date | None = Field(default=None, alias="from")
-    # - Inclusive range end date.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - alias='to': External JSON or header name.
+    # - posledni datum intervalu vcetne
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - alias='to': vnejsi nazev v json nebo hlavicce
     to_date: date | None = Field(default=None, alias="to")
 
 
 # === Class: SwapResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class SwapResponse(ApiResponse):
-    # - Record identifier.
+    # - identifikator zaznamu
     id: Identifier
-    # - Exchange sender identifier.
+    # - identifikator odesilatele nabidky vymeny
     sender_id: Identifier
-    # - Ordered recipient identifiers.
+    # - serazene identifikatory prijemcu
     recipient_ids: list[Identifier]
-    # - Sender offered shift identifier.
+    # - identifikator nabizene smeny odesilatele
     offered_shift_id: Identifier
-    # - Matching target shift identifiers.
+    # - odpovidajici identifikatory cilovych smen
     target_shift_ids: list[Identifier]
-    # - Apply Pydantic field validation settings.
-    # - default_factory: Create a fresh default value.
+    # - nastaveni overovani pole pomoci pydantic
+    # - default_factory: vytvori novou vychozi hodnotu
     declined_ids: list[Identifier] = Field(default_factory=list)
-    # - Current record state.
+    # - aktualni stav zaznamu
     status: Literal["pending", "accepted", "rejected", "cancelled"]
 
     # === Method: aligned_candidates ===
-    # Checks that each recipient has one matching target shift.
-    # Input self: Model instance built by Pydantic.
-    # - Pydantic validates related model fields.
-    # - mode='after': Run after field parsing.
+    # overi, ze kazdy prijemce ma prave jednu odpovidajici cilovou smenu.
+    # vstup self: instance modelu sestavena pydantic
+    # - pydantic overuje souvisejici pole modelu
+    # - mode='after': spusti se po nacteni poli
     @model_validator(mode="after")
     def aligned_candidates(self):
-        # - Check count, size, or uniqueness.
-        # - len(): Count text characters or items.
+        # - overi pocet, velikost nebo jedinecnost
+        # - len(): spocita znaky nebo polozky
         if len(self.recipient_ids) != len(self.target_shift_ids):
-            # - Reject values breaking this rule.
+            # - odmitne hodnoty porusujici pravidlo
             raise ValueError("Recipient and target arrays must stay aligned.")
-        # - Return the validated model instance.
+        # - vrati overenou instanci modelu
         return self
 
 
 # === Class: WorkerResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class WorkerResponse(ApiResponse):
-    # - Record identifier.
+    # - identifikator zaznamu
     id: str | int
-    # - Current record state.
+    # - aktualni stav zaznamu
     status: str
-    # - Number of saved solutions.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
+    # - pocet ulozenych reseni
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
     found: int = Field(ge=0)
 
 
 # === Class: JobResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class JobResponse(ApiResponse):
-    # - Record identifier.
+    # - identifikator zaznamu
     id: Identifier
-    # - Planning month key.
+    # - klic planovaneho mesice
     month: Month
-    # - Processing or generation mode.
+    # - rezim zpracovani nebo generovani
     mode: Literal["UNLIMITED", "LIMIT", "TIMEOUT"]
-    # - Requested worker process count.
+    # - pozadovany pocet pracovnich procesu
     processes: int
-    # - Current record state.
+    # - aktualni stav zaznamu
     status: Literal["running", "paused", "completed", "stopped", "failed"]
-    # - Number of saved solutions.
-    # - Apply Pydantic field validation settings.
-    # - ge=0: Minimum allowed value, included.
+    # - pocet ulozenych reseni
+    # - nastaveni overovani pole pomoci pydantic
+    # - ge=0: nejmensi povolena hodnota vcetne
     found: int = Field(ge=0)
-    # - LIMIT mode solution target.
+    # - cilovy pocet reseni rezimu limit
     target: int | None
-    # - Saved TIMEOUT duration in seconds.
+    # - ulozeny casovy limit v sekundach
     timeout: int | None = Field(default=None, ge=1, le=3600)
-    # - Inputs changed after generation started.
+    # - u starsich vypoctu neni znamo
+    process_selection: Literal["auto", "manual"] | None = None
+    # - aktualne povolene rezervace hledani
+    active_processes: int = Field(default=0, ge=0, le=32)
+    # - vstupy se zmenily po spusteni generovani
     stale: bool
+    # - volitelny duvod ukonceni vypoctu
     reason: str | None = None
-    # - Generation worker progress records.
+    # - zaznamy prubehu pracovnich procesu
     workers: list[WorkerResponse]
 
 
 # === Class: PlanningResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class PlanningResponse(ApiResponse):
-    # - Planning month key.
+    # - klic planovaneho mesice
     month: Month
-    # - Last staff request date.
+    # - datum uzaverky pozadavku zamestnancu
     cutoff: date
-    # - Staff request cutoff passed.
+    # - priznak prekrocene uzaverky pozadavku
     closed: bool
-    # - Inclusive range start date.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - alias='from': External JSON or header name.
+    # - prvni datum intervalu vcetne
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - alias='from': vnejsi nazev v json nebo hlavicce
     from_date: date | None = Field(default=None, alias="from")
-    # - Inclusive range end date.
-    # - Apply Pydantic field validation settings.
-    # - default=None: Value when field is omitted.
-    # - alias='to': External JSON or header name.
+    # - posledni datum intervalu vcetne
+    # - nastaveni overovani pole pomoci pydantic
+    # - default=none: hodnota pri vynechani pole
+    # - alias='to': vnejsi nazev v json nebo hlavicce
     to_date: date | None = Field(default=None, alias="to")
 
 
 # === Class: WorkspaceResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class WorkspaceResponse(ApiResponse):
-    # - Employee response records.
+    # - odpovedi s udaji zamestnancu
     employees: list[EmployeeResponse | PublicEmployeeResponse]
-    # - Schedule response records.
+    # - odpovedi s udaji rozpisu
     schedules: list[ScheduleResponse]
-    # - Employee planning requests.
+    # - planovaci pozadavky zamestnancu
     requests: list[RequestResponse]
-    # - Shift exchange offers.
+    # - nabidky vymeny smen
     swaps: list[SwapResponse]
-    # - Shared planning configuration.
+    # - sdilene nastaveni planovani
     settings: SettingsPayload | None
-    # - Current generation job.
+    # - aktualni uloha generovani
     job: JobResponse | None
-    # - Selected period and cutoff.
+    # - zvolene obdobi a uzaverka
     planning: PlanningResponse
 
 
 # === Class: SwapCandidateResponse ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class SwapCandidateResponse(ApiResponse):
-    # - Employee loaded or being built.
+    # - nacteny nebo sestavovany zamestnanec
     employee: PublicEmployeeResponse
+    # - odpoved s udaji jedne smeny
     shift: ShiftResponse

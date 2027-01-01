@@ -1,36 +1,36 @@
-# - Inputs: FastAPI reads HTTP request data.
-# - Dependencies: FastAPI supplies sessions and users.
-# - HTTP framework and dependency helpers.
+# - vstupy: fastapi nacte data http pozadavku
+# - zavislosti: fastapi doda relaci a uzivatele
+# - webovy framework a zavislosti endpointu
 from fastapi import APIRouter, HTTPException, Response
 
-# - Injected database and permission dependencies.
+# - dodane zavislosti databaze a opravneni
 from dependencies import DbSession, ManagerUser, RecordId
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import Schedule
-# - Project business operation methods.
+# - funkce projektovych obchodnich operaci
 from services import schedules as service
 
-# - HTTP route group.
-# - prefix='/schedules': Shared route URL prefix.
-# - tags: API documentation group labels.
+# - skupina http cest
+# - prefix='/schedules': spolecny zacatek adres skupiny cest
+# - tags: popisky skupin v dokumentaci api
 router = APIRouter(prefix="/schedules", tags=["Schedules"])
 
 
 # === Method: publish_schedule ===
-# Publishes the selected schedule after the required validation.
-# Input schedule_id: Record ID from URL path.
-# Input user: Manager from role-checking FastAPI dependency.
-# Input db: Session from FastAPI get_db.
-# - Register this HTTP route handler.
-# - status_code=204: HTTP response status code.
+# po potrebne validaci zverejni zvoleny rozpis.
+# vstup schedule_id: identifikator zaznamu z cesty v adrese
+# vstup user: vedouci dodany zavislosti fastapi kontrolujici roli
+# vstup db: databazova relace dodana zavislosti get_db
+# - zaregistruje obsluhu teto http cesty
+# - status_code=204: stavovy kod http odpovedi
 @router.post("/{schedule_id}/publish", status_code=204)
 def publish_schedule(schedule_id: RecordId, user: ManagerUser, db: DbSession):
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if db.get(Schedule, schedule_id) is None:
-        # - Report missing requested record.
+        # - ohlasi chybejici pozadovany zaznam
         raise HTTPException(404, "Rozpis nebyl nalezen.")
-    # - Pass checked input to service.
+    # - preda overeny vstup servisni vrstve
     service.publish_schedule(db, schedule_id, user)
-    # - Return the computed result.
-    # - status_code=204: HTTP response status code.
+    # - vrati vypocitanou hodnotu
+    # - status_code=204: stavovy kod http odpovedi
     return Response(status_code=204)

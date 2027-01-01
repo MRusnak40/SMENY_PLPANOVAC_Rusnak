@@ -1,216 +1,226 @@
-"""Bounded tail reads across backend/worker logs, including rotated files."""
+"""omezene cteni koncu logu backendu a pracovnich procesu vcetne starsich souboru."""
 
-# - Operating system and environment helpers.
+# - prace se systemem a prostredim
 import os
-# - Text pattern matching helpers.
+# - pomocne funkce regularnich vyrazu
 import re
-# - File type checking helpers.
+# - overovani typu souboru
 import stat
-# - Calendar dates, timestamps, and durations.
+# - datumy, casove udaje a delky
 from datetime import datetime
-# - Filesystem path objects.
+# - objekty cest k souborum
 from pathlib import Path
 
-# - Allowed backend log filename format.
+# - povoleny tvar nazvu souboru logu
 _NAME = re.compile(r"backend-[0-9]+\.log(?:\.[1-3])?\Z")
-# - Log timestamp matching pattern.
+# - vzor casoveho udaje v logu
 _TIMESTAMP = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3})\b")
-# - Maximum inspected log file count.
+# - nejvyssi pocet prohledavanych souboru logu
 MAX_FILES = 64
-# - Maximum bytes read per file.
+# - nejvyssi pocet bajtu z kazdeho souboru
 MAX_READ_BYTES = 32768
-# - Maximum characters per log record.
+# - nejvyssi pocet znaku zaznamu logu
 MAX_RECORD_CHARS = 8192
-# - Maximum returned log text size.
+# - nejvyssi velikost vraceneho textu logu
 MAX_RESPONSE_CHARS = 262144
 
 
 # === Method: _records ===
-# Reads a limited file tail and joins lines that belong to one log record.
-# Input path: File path supplied by caller.
-# Input fallback_time: File timestamp from calling reader.
-# Returns: list[tuple[str, str, bool]].
+# nacte omezeny konec souboru a spoji radky jednoho zaznamu logu.
+# vstup path: cesta k souboru od volajiciho
+# vstup fallback_time: cas souboru od volajici cteci funkce
+# vraci: seznam trojic textu, textu a pravdivostni hodnoty
 def _records(path: Path, fallback_time: str) -> list[tuple[str, str, bool]]:
-    # - Combined file-opening safety options.
+    # - spojene bezpecnostni prepinace otevreni souboru
     flags = (
+        # - otevre soubor pouze pro cteni
         os.O_RDONLY
-        # - getattr(): Read attribute using its name.
+        # - getattr(): nacte atribut podle jeho nazvu
         | getattr(os, "O_BINARY", 0)
-        # - getattr(): Read attribute using its name.
+        # - getattr(): nacte atribut podle jeho nazvu
         | getattr(os, "O_NOFOLLOW", 0)
-        # - getattr(): Read attribute using its name.
+        # - getattr(): nacte atribut podle jeho nazvu
         | getattr(os, "O_NONBLOCK", 0)
     )
-    # - Close file automatically after block.
+    # - po bloku automaticky zavre soubor
     with os.fdopen(os.open(path, flags), "rb") as stream:
-        # - Filesystem metadata for open file.
+        # - metadata otevreneho souboru
         info = os.fstat(stream.fileno())
-        # - Check permitted file/text format.
+        # - overi povoleny format souboru nebo textu
         if not stat.S_ISREG(info.st_mode):
-            # - Return the computed result.
+            # - vrati vypocitanou hodnotu
             return []
-        # - Starting date or file offset.
+        # - pocatecni datum nebo pozice v souboru
         start = max(0, info.st_size - MAX_READ_BYTES)
-        # - Skip file bytes before tail.
+        # - preskoci bajty pred koncem souboru
         if start:
-            # - Move to this file position.
+            # - presune cteni na danou pozici
             stream.seek(start - 1)
-            # - Detect an incomplete first line.
+            # - rozpozna neuplny prvni radek
             if stream.read(1) != b"\n":
-                # Discard only an incomplete first line, with a bounded read.
-                # - Skip this partial file line.
+                # zahodi pouze neuplny prvni radek a omezi delku cteni.
+                # - preskoci tuto neuplnou cast radku
                 stream.readline(MAX_READ_BYTES)
-        # - Byte data from log file.
+        # - bajty nactene ze souboru logu
         data = stream.read(MAX_READ_BYTES)
-    # A worker may still be writing its final line; expose it on the next poll.
-    # - Hide unfinished final log line.
+    # pracovni proces muze posledni radek jeste zapisovat; zobrazi se pri dalsim nacteni.
+    # - skryje nedokonceny posledni radek logu
     if not data.endswith(b"\n"):
-        # - Byte data from log file.
+        # - bajty nactene ze souboru logu
         data = data.rsplit(b"\n", 1)[0] if b"\n" in data else b""
-    # - Collected records for processing.
+    # - shromazdene zaznamy ke zpracovani
     records: list[tuple[str, str, bool]] = []
-    # - Process each item or condition.
-    # - errors='replace': Invalid text decoding policy.
+    # - projde jednotlive polozky nebo podminky
+    # - errors='replace': postup pri neplatnem kodovani textu
     for line in data.decode("utf-8", errors="replace").splitlines():
-        # - Timestamp matched in log line.
+        # - casovy udaj nalezeny v radku logu
         timestamp = _TIMESTAMP.match(line)
-        # - Start a new log record.
+        # - zacne novy zaznam logu
         if timestamp or not records:
-            # - Add item to this list.
+            # - prida polozku do seznamu
             records.append(
+                # - zacatek seskupenych hodnot n-tice
                 (
+                    # - pevna hodnota pouzita v teto operaci
                     timestamp[1] if timestamp else fallback_time,
+                    # - orizne radek na povolenou delku zaznamu
                     line[:MAX_RECORD_CHARS],
-                    # - len(): Count text characters or items.
+                    # - len(): spocita znaky nebo polozky
                     len(line) > MAX_RECORD_CHARS,
                 )
             )
+        # - jinak se provede tato nahradni vetev
         else:
-            # - Unpack values into separate variables.
+            # - rozbali hodnoty do samostatnych promennych
             key, text, clipped = records[-1]
-            # - Text joined across record lines.
+            # - text spojeny z radku zaznamu
             joined = text + "\n" + line
-            # - Collected records for processing.
+            # - shromazdene zaznamy ke zpracovani
             records[-1] = (
+                # - identifikator prave sestavovaneho zaznamu
                 key,
+                # - orizne spojeny zaznam na povolenou delku
                 joined[:MAX_RECORD_CHARS],
-                # - len(): Count text characters or items.
+                # - len(): spocita znaky nebo polozky
                 clipped or len(joined) > MAX_RECORD_CHARS,
             )
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return records
 
 
 # === Method: read_log_tail ===
-# Combines recent log records and limits the response size.
-# Input directory: Folder path supplied by caller.
-# Input limit: Maximum count supplied by caller.
-# Returns: dict.
+# spoji nedavne zaznamy logu a omezi velikost odpovedi.
+# vstup directory: cesta ke slozce od volajiciho
+# vstup limit: nejvyssi pocet od volajiciho
+# vraci: slovnik klicu a hodnot
 def read_log_tail(directory: Path, limit: int = 200) -> dict:
-    # - Matching log files with metadata.
+    # - odpovidajici soubory logu s metadaty
     candidates = []
-    # - Count of unreadable log files.
+    # - pocet necitelnych souboru logu
     unavailable = 0
-    # - Handle expected operation failures.
+    # - zachyti ocekavane chyby operace
     try:
+        # - ziska seznam polozek slozky logu
         paths = directory.iterdir()
-        # - Process each item or condition.
+        # - projde jednotlive polozky nebo podminky
         for path in paths:
-            # - Check permitted file/text format.
+            # - overi povoleny format souboru nebo textu
             if not _NAME.fullmatch(path.name) or path.is_symlink():
-                # - Skip to next loop item.
+                # - pokracuje dalsi polozkou cyklu
                 continue
-            # - Handle expected operation failures.
+            # - zachyti ocekavane chyby operace
             try:
-                # - Filesystem metadata for open file.
+                # - metadata otevreneho souboru
                 info = path.stat()
-                # - Check permitted file/text format.
+                # - overi povoleny format souboru nebo textu
                 if stat.S_ISREG(info.st_mode):
-                    # - Add item to this list.
+                    # - prida polozku do seznamu
                     candidates.append((info.st_mtime, info.st_size, path))
-            # - Handle missing or rotated file.
+            # - zachyti chybejici nebo presunuty soubor
             except FileNotFoundError:
-                # - Skip to next loop item.
+                # - pokracuje dalsi polozkou cyklu
                 continue
-            # - Handle filesystem access failure.
+            # - zachyti chybu pristupu k souborum
             except OSError:
-                # - Update running counter or flag.
+                # - upravi prubezny pocet nebo priznak
                 unavailable += 1
-    # - Handle missing or rotated file.
+    # - zachyti chybejici nebo presunuty soubor
     except FileNotFoundError:
-        # - Return named response data.
+        # - vrati odpoved jako slovnik
         return {"entries": [], "files": 0, "truncated": False, "unavailable": 0}
 
-    # - Sort collected records in place.
-    # - lambda: Small unnamed callback function.
+    # - seradi shromazdene zaznamy primo v seznamu
+    # - lambda: kratka nepojmenovana pomocna funkce
     candidates.sort(key=lambda item: (item[0], item[2].name), reverse=True)
-    # - Whether some output was omitted.
-    # - len(): Count text characters or items.
+    # - priznak vynechane casti vystupu
+    # - len(): spocita znaky nebo polozky
     truncated = len(candidates) > MAX_FILES
-    # - Collected attempts or log records.
+    # - shromazdene pokusy nebo zaznamy logu
     entries = []
-    # - Process each item or condition.
+    # - projde jednotlive polozky nebo podminky
     for modified, size, path in candidates[:MAX_FILES]:
-        # - Update running counter or flag.
+        # - upravi prubezny pocet nebo priznak
         truncated |= size > MAX_READ_BYTES
-        # - Handle expected operation failures.
+        # - zachyti ocekavane chyby operace
         try:
-            # - File timestamp for undated text.
+            # - cas souboru pro text bez data
             fallback = datetime.fromtimestamp(modified).strftime(
+                # - textova hodnota zapsana primo v kodu
                 "%Y-%m-%d %H:%M:%S,000"
             )
-            # - Process each item or condition.
+            # - projde jednotlive polozky nebo podminky
             for index, (timestamp, text, clipped) in enumerate(
+                # - nacte zaznamy souboru s nahradnim casem
                 _records(path, fallback)
             ):
-                # - Update running counter or flag.
+                # - upravi prubezny pocet nebo priznak
                 truncated |= clipped
-                # - Add item to this list.
+                # - prida polozku do seznamu
                 entries.append((timestamp, path.name, index, text))
-        # - Handle missing or rotated file.
+        # - zachyti chybejici nebo presunuty soubor
         except FileNotFoundError:
-            # Rotation between listing and opening is normal.
-            # - Skip to next loop item.
+            # presun logu mezi vypsanim souboru a otevrenim je bezny.
+            # - pokracuje dalsi polozkou cyklu
             continue
-        # - Handle filesystem access failure.
+        # - zachyti chybu pristupu k souborum
         except OSError:
-            # - Update running counter or flag.
+            # - upravi prubezny pocet nebo priznak
             unavailable += 1
-    # - Sort collected records in place.
-    # - lambda: Small unnamed callback function.
+    # - seradi shromazdene zaznamy primo v seznamu
+    # - lambda: kratka nepojmenovana pomocna funkce
     entries.sort(key=lambda entry: entry[:3])
-    # - Update running counter or flag.
-    # - len(): Count text characters or items.
+    # - upravi prubezny pocet nebo priznak
+    # - len(): spocita znaky nebo polozky
     truncated |= len(entries) > limit
-    # - Newest entries within requested limit.
+    # - nejnovejsi zaznamy do zadaneho poctu
     selected = entries[-limit:]
-    # - Remaining lifetime or size budget.
+    # - zbyvajici casovy nebo velikostni limit
     remaining = MAX_RESPONSE_CHARS
-    # - Operation output for further checks.
+    # - vysledek operace pro dalsi kontroly
     result = []
-    # - Process each item or condition.
+    # - projde jednotlive polozky nebo podminky
     for _, name, _, text in reversed(selected):
-        # - Check count, size, or uniqueness.
-        # - len(): Count text characters or items.
+        # - overi pocet, velikost nebo jedinecnost
+        # - len(): spocita znaky nebo polozky
         if len(text) > remaining:
-            # - Whether some output was omitted.
+            # - priznak vynechane casti vystupu
             truncated = True
-            # - Stop processing this loop.
+            # - ukonci tento cyklus
             break
-        # - Add item to this list.
+        # - prida polozku do seznamu
         result.append({"file": name, "text": text})
-        # - Update running counter or flag.
-        # - len(): Count text characters or items.
+        # - upravi prubezny pocet nebo priznak
+        # - len(): spocita znaky nebo polozky
         remaining -= len(text)
-    # - Return named response data.
+    # - vrati odpoved jako slovnik
     return {
-        # - entries: Returned log record list.
+        # - entries: vraceny seznam zaznamu logu
         "entries": list(reversed(result)),
-        # - files: Number of inspected files.
-        # - len(): Count text characters or items.
+        # - files: pocet prohlednutych souboru
+        # - len(): spocita znaky nebo polozky
         "files": min(len(candidates), MAX_FILES),
-        # - truncated: Some log data was omitted.
+        # - truncated: cast dat logu byla vynechana
         "truncated": truncated,
-        # - unavailable: Number of unreadable files.
+        # - unavailable: pocet necitelnych souboru
         "unavailable": unavailable,
     }

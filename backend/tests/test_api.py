@@ -1,2047 +1,2295 @@
-"""HTTP/security regression checks using an isolated in-memory database only."""
-# - Inputs: Artificial values from tests.
-# - self: Test instance created by unittest.
-# - fixtures: Shared data from fixtures.py.
-# - patch: Temporary method or value replacement.
-# - Assertions: Actual value, then expected value.
-# - 200: Request succeeded.
-# - 201: Record created.
-# - 204: Success without response body.
-# - 400: Invalid request or transport.
-# - 401: Valid login required.
-# - 403: Requested action forbidden.
-# - 404: Requested resource not found.
-# - 422: Input validation failed.
-# - 429: Too many login attempts.
-# - 501: Business operation not implemented.
-# - 503: Required resource unavailable.
-# - CSRF: Prevent unwanted authenticated changes.
-# - CORS: Browser cross-origin access rules.
+"""regresni kontroly http a zabezpeceni pouzivajici pouze oddelenou databazi v pameti."""
+# - vstupy: umela data z testu
+# - self: testovaci instance vytvorena knihovnou unittest
+# - fixtures: sdilena data ze souboru fixtures.py
+# - patch: docasna nahrada metody nebo hodnoty
+# - kontroly: skutecna a pote ocekavana hodnota
+# - 200: pozadavek probehl uspesne
+# - 201: zaznam byl vytvoren
+# - 204: uspech bez tela odpovedi
+# - 400: neplatny pozadavek nebo prenos
+# - 401: je vyzadovano platne prihlaseni
+# - 403: pozadovana akce je zakazana
+# - 404: pozadovany prostredek nebyl nalezen
+# - 422: selhalo overeni vstupnich dat
+# - 429: prilis mnoho prihlasovacich pokusu
+# - 501: operace sluzby neni implementovana
+# - 503: pozadovany prostredek je nedostupny
+# - csrf: brani nechtenym zmenam pod prihlasenym uctem
+# - cors: pravidla pristupu z jineho webu
 
-# - Operating system and environment helpers.
+# - prace se systemem a prostredim
 import os
-# - Python import path helpers.
+# - pomocne funkce cest importu pythonu
 import sys
-# - Python test framework and replacements.
+# - testovaci knihovna pythonu a nahrady
 import unittest
-# - Automatically cleaned temporary test folders.
+# - docasne testovaci slozky s automatickym uklidem
 import tempfile
-# - Calendar dates, timestamps, and durations.
+# - datumy, casove udaje a delky
 from datetime import UTC, datetime, timedelta
-# - Filesystem path objects.
+# - objekty cest k souborum
 from pathlib import Path
-# - Python test framework and replacements.
+# - testovaci knihovna pythonu a nahrady
 from unittest.mock import patch
 
-# - Set isolated test database configuration.
+# - nastavi oddelenou testovaci databazi
 os.environ.update(
+    # - db_user: testovaci uzivatel databaze
+    # - db_password: testovaci heslo databaze
+    # - db_host: testovaci adresa databazoveho serveru
+    # - db_port: testovaci port databazoveho serveru
+    # - db_name: nazev oddelene testovaci databaze
     DB_USER="test", DB_PASSWORD="test", DB_HOST="127.0.0.1", DB_PORT="1", DB_NAME="test"
 )
-# - Make backend modules importable here.
-# - Read and validate URL identifier.
+# - umozni zde importovat moduly backendu
+# - nacte a overi identifikator z adresy
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi.testclient import TestClient
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import create_engine, event, func, select
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.orm import sessionmaker
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.pool import StaticPool
 
-# - Project API configuration helpers.
+# - pomocne funkce konfigurace api
 from config import ApiConfig
-# - Project database connection and sessions.
+# - pripojeni a relace projektove databaze
 from database import Base, get_db
-# - Optional isolated test-password storage.
+# - volitelne oddelene uloziste vyvojovych hesel
 from dev_login import (
+    # - import vytvoreni tabulky pod testovacim nazvem
     create_table as create_test_password_table,
+    # - import smazani kopii hesel pod testovacim nazvem
     purge as purge_test_passwords,
+    # - volitelna tabulka vyvojovych kopii hesel
     test_credentials,
 )
-# - FastAPI application factory.
+# - tovarna vytvarejici aplikaci fastapi
 from main import create_app
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import (
+    # - model pristupove prihlasovaci relace
     AuthSession,
+    # - model osobnich udaju zamestnance
     Employee,
+    # - model propojeni zamestnance a kvalifikace
     EmployeeQualification,
+    # - model pojmenovane kvalifikace
     Qualification,
+    # - model obnovovaciho tokenu a jeho historie
     RefreshToken,
+    # - model prihlasovaciho uctu
     User,
 )
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import EmployeePatch, GenerationStart, RequestResponse
-# - Project authentication and session helpers.
+# - pomocne funkce prihlaseni a relaci
 from security import hash_password, token_digest
-# - Project business operation methods.
+# - funkce projektovych obchodnich operaci
 from services import requests, workspace
-# - Project business operation methods.
+# - funkce projektovych obchodnich operaci
 from services import employees, generation, planning, settings as settings_service
-# - Artificial data from tests/fixtures.py.
+# - umela data ze souboru tests/fixtures.py
 from fixtures import (
+    # - import umeleho zamestnance pod testovacim nazvem
     employee as employee_fixture,
+    # - import umele konfigurace pod testovacim nazvem
     settings as settings_fixture,
+    # - import umeleho pracovniho prostoru pod testovacim nazvem
     workspace as workspace_fixture,
 )
 
 
 # === Class: ApiTests ===
-# Groups tests that Python unittest discovers and runs.
+# sdruzuje testy, ktere knihovna unittest vyhleda a spusti.
 class ApiTests(unittest.TestCase):
     # === Method: setUpClass ===
-    # Creates a shared test password hash once before the class tests run.
-    # Input cls: Current class supplied by Python.
-    # - Python supplies cls, not self.
+    # pred testy tridy jednou vytvori spolecny testovaci otisk hesla.
+    # vstup cls: aktualni trida dodana pythonem
+    # - python doda tridu cls misto instance self
     @classmethod
     def setUpClass(cls):
-        # - Password entered or test-defined.
+        # - zadane nebo testem dodane heslo
         cls.password = "Example-password-8"
-        # - Password library output for storage.
+        # - vystup knihovny hesel pro ulozeni
         cls.password_hash = hash_password(cls.password)
 
     # === Method: setUp ===
-    # Prepares fresh test data before unittest runs each test method.
-    # Input self: Test instance created by unittest.
+    # pred kazdou testovaci metodou pripravi cerstva testovaci data.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def setUp(self):
-        # - Database connection manager.
+        # - spravce pripojeni k databazi
         self.engine = create_engine(
-            # - poolclass: Database connection reuse strategy.
-            # - connect_args: Database driver connection options.
+            # - poolclass: strategie opetovneho pouziti databazovych spojeni
+            # - connect_args: volby pripojeni databazoveho ovladace
             "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
         )
 
         # === Method: sqlite_functions ===
-        # Adds the SQL functions and foreign key checks required by SQLite tests.
-        # Input connection: Open connection supplied by SQLAlchemy.
-        # Input record: Connection record supplied by SQLAlchemy.
-        # - SQLAlchemy calls this event handler.
+        # prida sql funkce a kontroly cizich klicu potrebne pro testy sqlite.
+        # vstup connection: otevrene pripojeni dodane sqlalchemy
+        # vstup record: zaznam pripojeni dodany sqlalchemy
+        # - sqlalchemy zavola obsluhu teto udalosti
         @event.listens_for(self.engine, "connect")
         def sqlite_functions(connection, record):
-            # - Register SQLite-compatible SQL helper.
-            # - lambda: Small unnamed callback function.
+            # - zaregistruje pomocnou sql funkci pro sqlite
+            # - lambda: kratka nepojmenovana pomocna funkce
             connection.create_function("btrim", 1, lambda value: value.strip())
-            # - Run the prepared SQL statement.
+            # - provede pripraveny sql prikaz
             connection.execute("PRAGMA foreign_keys = ON")
 
-        # - Selected SQLAlchemy table definitions.
+        # - vybrane definice tabulek sqlalchemy
         tables = [
+            # - definice databazove tabulky uvedeneho modelu
             User.__table__,
+            # - definice databazove tabulky uvedeneho modelu
             Employee.__table__,
+            # - definice databazove tabulky uvedeneho modelu
             Qualification.__table__,
+            # - definice databazove tabulky uvedeneho modelu
             EmployeeQualification.__table__,
+            # - definice databazove tabulky uvedeneho modelu
             AuthSession.__table__,
+            # - definice databazove tabulky uvedeneho modelu
             RefreshToken.__table__,
         ]
-        # - Create missing model tables.
+        # - vytvori chybejici tabulky modelu
         Base.metadata.create_all(self.engine, tables=tables)
-        # - Factory for database sessions.
+        # - tovarna vytvarejici databazove relace
         self.sessions = sessionmaker(self.engine)
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with self.sessions.begin() as db:
-            # - Queue several records for saving.
+            # - pripravi vice zaznamu k ulozeni
             db.add_all(
+                # - zacatek seznamu souvisejicich zaznamu
                 [
+                    # - model prihlasovaciho uctu
                     User(
-                        # - id=1: Record identifier.
+                        # - id=1: identifikator zaznamu
                         id=1,
-                        # - email='manager@example.com': Account email address.
+                        # - email='manager@example.com': emailova adresa uctu
                         email="manager@example.com",
-                        # - full_name='Manager': Account full name.
+                        # - full_name='manager': cele jmeno uzivatele uctu
                         full_name="Manager",
-                        # - password_hash: Stored password hash.
+                        # - password_hash: ulozeny otisk hesla
                         password_hash=self.password_hash,
-                        # - role='manager': Account permission role.
+                        # - role='manager': role urcujici opravneni uctu
                         role="manager",
-                        # - is_active=True: Account activation flag.
+                        # - is_active=true: priznak aktivniho uctu
                         is_active=True,
                     ),
+                    # - model prihlasovaciho uctu
                     User(
-                        # - id=2: Record identifier.
+                        # - id=2: identifikator zaznamu
                         id=2,
-                        # - email='staff@example.com': Account email address.
+                        # - email='staff@example.com': emailova adresa uctu
                         email="staff@example.com",
-                        # - full_name='Staff': Account full name.
+                        # - full_name='staff': cele jmeno uzivatele uctu
                         full_name="Staff",
-                        # - password_hash: Stored password hash.
+                        # - password_hash: ulozeny otisk hesla
                         password_hash=self.password_hash,
-                        # - role='staff': Account permission role.
+                        # - role='staff': role urcujici opravneni uctu
                         role="staff",
-                        # - is_active=True: Account activation flag.
+                        # - is_active=true: priznak aktivniho uctu
                         is_active=True,
                     ),
                 ]
             )
-            # - Send inserts; keep transaction open.
+            # - odesle vlozeni, transakci ponecha otevrenou
             db.flush()
-            # - Queue record for database saving.
-            # - user_id=2: Linked account identifier.
-            # - profession='Doctor': Displayed profession name.
-            # - profession_type='doctor': Doctor or nurse category.
+            # - prida zaznam do databazove relace
+            # - user_id=2: identifikator propojeneho uctu
+            # - profession='doctor': zobrazovany nazev profese
+            # - profession_type='doctor': kategorie lekar nebo sestra
             db.add(Employee(user_id=2, profession="Doctor", profession_type="doctor"))
-        # - Application or test configuration.
+        # - konfigurace aplikace nebo testu
         self.config = ApiConfig(
-            # - cookie_secure=True: HTTPS cookies only.
-            # - allowed_origins: Trusted request page origins.
-            # - Comma: Single-item tuple, not string.
-            # - testserver: HTTPS name for TestClient.
+            # - cookie_secure=true: cookie pouze pres https
+            # - allowed_origins: povolene adresy zdrojovych stranek
+            # - carka: jednoprvkova n-tice, nikoli text
+            # - testserver: nazev https adresy testovaciho klienta
             cookie_secure=True, allowed_origins=("https://testserver",)
         )
-        # - Configured FastAPI application.
+        # - nastavena aplikace fastapi
         self.app = create_app(self.config)
 
         # === Method: test_db ===
-        # Supplies the isolated test database session instead of the real dependency.
-        # Inputs: No arguments from caller.
+        # misto skutecne zavislosti poskytne oddelenou testovaci databazovou relaci.
+        # vstupy: volajici nepredava zadne argumenty
         def test_db():
-            # - Open session from session factory.
+            # - otevre relaci pomoci tovarny
             with self.sessions() as db:
-                # - Provide resource until caller finishes.
+                # - poskytne prostredek do dokonceni volajiciho
                 yield db
 
+        # - nahradi poskytovani databaze oddelenou testovaci relaci
         self.app.dependency_overrides[get_db] = test_db
+        # - pripravi https testovaciho klienta s hlavickou puvodu
         self.client = TestClient(
+            # - testovana instance aplikace
             self.app,
-            # - base_url='https://testserver': Test client server address.
+            # - base_url='https://testserver': adresa serveru testovaciho klienta
             base_url="https://testserver",
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             headers={"Origin": "https://testserver"},
         )
 
     # === Method: tearDown ===
-    # Closes test resources after unittest runs each test method.
-    # Input self: Test instance created by unittest.
+    # po kazde testovaci metode uzavre jeji prostredky.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def tearDown(self):
-        # - Close this resource.
+        # - uzavre tento prostredek
         self.client.close()
-        # - Release database engine connections.
+        # - uvolni spojeni databazoveho enginu
         self.engine.dispose()
 
     # === Method: login ===
-    # Signs in through the selected test client and checks the response.
-    # Input self: Test instance created by unittest.
-    # Input client: Optional client from calling test.
-    # Input email: Account email from caller.
+    # prihlasi se vybranym testovacim klientem a overi odpoved.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
+    # vstup client: volitelny klient od volajiciho testu
+    # vstup email: email uctu od volajiciho
     def login(self, client=None, email="manager@example.com"):
+        # - pouzije dodaneho klienta, jinak vychoziho
         client = client or self.client
-        # - HTTP response from request.
+        # - http odpoved na pozadavek
         response = client.post(
-            # - json: JSON request body.
+            # - json: telo pozadavku ve formatu json
             "/api/auth/login", json={"email": email, "password": self.password}
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 200, response.text)
-        # - Return the prepared result.
+        # - vrati pripraveny vysledek
         return response
 
     # === Method: csrf ===
-    # Builds a CSRF request header from the selected test client cookie.
-    # Input self: Test instance created by unittest.
-    # Input client: Optional client from calling test.
+    # sestavi csrf hlavicku z cookie vybraneho testovaciho klienta.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
+    # vstup client: volitelny klient od volajiciho testu
     def csrf(self, client=None):
+        # - pouzije dodaneho klienta, jinak vychoziho
         client = client or self.client
-        # - Return named response data.
+        # - vrati odpoved jako slovnik
         return {"X-CSRF-Token": client.cookies.get(self.config.csrf_cookie)}
 
     # === Method: test_account_picker_is_disabled_by_default ===
-    # Checks this behavior: account picker is disabled by default.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze vyber vyvojoveho uctu je vychozim nastavenim vypnut.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_account_picker_is_disabled_by_default(self):
-        # - HTTP response from request.
+        # - http odpoved na pozadavek
         response = self.client.get("/api/auth/accounts")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 200)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.json(), {"enabled": False, "accounts": []})
 
     # === Method: test_https_test_picker_can_be_explicitly_enabled ===
-    # Checks this behavior: HTTPS test picker can be explicitly enabled.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi vylozene povoleni vyberu uctu pres https.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_https_test_picker_can_be_explicitly_enabled(self):
-        # - Application or test configuration.
+        # - konfigurace aplikace nebo testu
         config = ApiConfig(
-            # - dev_account_picker=True: Enable optional test account picker.
-            # - allowed_origins: Trusted request page origins.
-            # - Comma: Single-item tuple, not string.
-            # - testserver: HTTPS name for TestClient.
+            # - dev_account_picker=true: zapne vyber vyvojoveho uctu
+            # - allowed_origins: povolene adresy zdrojovych stranek
+            # - carka: jednoprvkova n-tice, nikoli text
+            # - testserver: nazev https adresy testovaciho klienta
             dev_account_picker=True, allowed_origins=("https://testserver",)
         )
-        # - Require a true condition.
+        # - vyzaduje pravdivou podminku
         self.assertTrue(config.cookie_secure)
 
     # === Method: picker_client ===
-    # Builds a local HTTP client with the test account picker enabled.
-    # Input self: Test instance created by unittest.
+    # sestavi mistniho http klienta se zapnutym vyberem vyvojoveho uctu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def picker_client(self):
+        # - vytvori volitelnou tabulku v testovaci databazi
         create_test_password_table(self.engine)
-        # - Configured FastAPI application.
+        # - nastavena aplikace fastapi
         app = create_app(
+            # - objekt nastaveni prihlaseni a puvodu pozadavku
             ApiConfig(
-                # - cookie_secure=False: Allow local HTTP cookies.
+                # - cookie_secure=false: povoli mistni http cookie
                 cookie_secure=False,
-                # - dev_account_picker=True: Enable optional test account picker.
+                # - dev_account_picker=true: zapne vyber vyvojoveho uctu
                 dev_account_picker=True,
-                # - allowed_origins: Trusted request page origins.
-                # - Comma: Single-item tuple, not string.
-                # - localhost: This machine, HTTP test origin.
+                # - allowed_origins: povolene adresy zdrojovych stranek
+                # - carka: jednoprvkova n-tice, nikoli text
+                # - localhost: tento pocitac, puvod http testu
                 allowed_origins=("http://localhost",),
             )
         )
+        # - preda testovaci aplikaci stejnou nahradu databaze
         app.dependency_overrides[get_db] = self.app.dependency_overrides[get_db]
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return TestClient(
-            # - base_url='http://localhost': Test client server address.
-            # - headers: Request or response metadata.
+            # - base_url='http://localhost': adresa serveru testovaciho klienta
+            # - headers: metadata pozadavku nebo odpovedi
             app, base_url="http://localhost", headers={"Origin": "http://localhost"}
         )
 
     # === Method: test_local_account_picker_returns_metadata_without_authenticating ===
-    # Checks this behavior: local account picker returns metadata without authenticating.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze mistni vyber uctu vraci metadata bez prihlaseni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_local_account_picker_returns_metadata_without_authenticating(self):
+        # - vytvori volitelnou tabulku v testovaci databazi
         create_test_password_table(self.engine)
-        # - Configured FastAPI application.
+        # - nastavena aplikace fastapi
         app = create_app(
+            # - objekt nastaveni prihlaseni a puvodu pozadavku
             ApiConfig(
-                # - cookie_secure=False: Allow local HTTP cookies.
+                # - cookie_secure=false: povoli mistni http cookie
                 cookie_secure=False,
-                # - dev_account_picker=True: Enable optional test account picker.
+                # - dev_account_picker=true: zapne vyber vyvojoveho uctu
                 dev_account_picker=True,
-                # - allowed_origins: Trusted request page origins.
-                # - Comma: Single-item tuple, not string.
-                # - localhost: This machine, HTTP test origin.
+                # - allowed_origins: povolene adresy zdrojovych stranek
+                # - carka: jednoprvkova n-tice, nikoli text
+                # - localhost: tento pocitac, puvod http testu
                 allowed_origins=("http://localhost",),
             )
         )
+        # - preda testovaci aplikaci stejnou nahradu databaze
         app.dependency_overrides[get_db] = self.app.dependency_overrides[get_db]
-        # - Close test client after block.
-        # - base_url='http://localhost': Test client server address.
+        # - po bloku uzavre testovaciho klienta
+        # - base_url='http://localhost': adresa serveru testovaciho klienta
         with TestClient(app, base_url="http://localhost") as client:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(client.get("/api/auth/accounts").status_code, 403)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
+                # - hodnota porovnavana v tomto overeni testu
                 client.get(
-                    # - headers: Request or response metadata.
+                    # - headers: metadata pozadavku nebo odpovedi
                     "/api/auth/accounts", headers={"Origin": "http://evil.example"}
+                # - hodnota porovnavana v tomto overeni testu
                 ).status_code,
+                # - hodnota porovnavana v tomto overeni testu
                 403,
             )
-            # - HTTP response from request.
+            # - http odpoved na pozadavek
             response = client.get(
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 "/api/auth/accounts", headers={"Referer": "http://localhost/"}
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(response.status_code, 200)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(response.headers["Cache-Control"], "no-store")
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
+                # - hodnota porovnavana v tomto overeni testu
                 response.json(),
+                # - hodnota porovnavana v tomto overeni testu
                 {
-                    # - enabled: Rule activation or suspension.
+                    # - enabled: zapnuti nebo docasne vypnuti pravidla
                     "enabled": True,
+                    # - hodnota porovnavana v tomto overeni testu
                     "accounts": [
+                        # - hodnota porovnavana v tomto overeni testu
                         {
-                            # - id: Record identifier.
+                            # - id: identifikator zaznamu
                             "id": "1",
-                            # - name: Display name.
+                            # - name: zobrazovane jmeno
                             "name": "Manager",
-                            # - email: Account email address.
+                            # - email: emailova adresa uctu
                             "email": "manager@example.com",
-                            # - role: Account permission role.
+                            # - role: role urcujici opravneni uctu
                             "role": "admin",
-                            # - active: Account activation flag.
+                            # - active: priznak aktivniho uctu
                             "active": True,
-                            # - password: Submitted account password.
+                            # - password: odeslane heslo k uctu
                             "password": None,
                         },
+                        # - hodnota porovnavana v tomto overeni testu
                         {
-                            # - id: Record identifier.
+                            # - id: identifikator zaznamu
                             "id": "2",
-                            # - name: Display name.
+                            # - name: zobrazovane jmeno
                             "name": "Staff",
-                            # - email: Account email address.
+                            # - email: emailova adresa uctu
                             "email": "staff@example.com",
-                            # - role: Account permission role.
+                            # - role: role urcujici opravneni uctu
                             "role": "staff",
-                            # - active: Account activation flag.
+                            # - active: priznak aktivniho uctu
                             "active": True,
-                            # - password: Submitted account password.
+                            # - password: odeslane heslo k uctu
                             "password": None,
                         },
                     ],
                 },
             )
-            # - Reject unexpected item or text.
+            # - odmitne neocekavanou polozku nebo text
             self.assertNotIn("set-cookie", response.headers)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(client.get("/api/auth/me").status_code, 401)
 
     # === Method: test_test_password_can_be_saved_without_creating_a_session ===
-    # Checks this behavior: test password can be saved without creating a session.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi ulozeni vyvojoveho hesla bez zalozeni relace.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_test_password_can_be_saved_without_creating_a_session(self):
-        # - Close test client after block.
+        # - po bloku uzavre testovaciho klienta
         with self.picker_client() as client:
-            # - Input or response data.
+            # - data vstupu nebo odpovedi
             data = {"email": "manager@example.com", "password": self.password}
-            # - HTTP response from request.
-            # - json: JSON request body.
+            # - http odpoved na pozadavek
+            # - json: telo pozadavku ve formatu json
             response = client.post("/api/auth/accounts/password", json=data)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(response.status_code, 204)
-            # - Reject unexpected item or text.
+            # - odmitne neocekavanou polozku nebo text
             self.assertNotIn("set-cookie", response.headers)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(client.get("/api/auth/me").status_code, 401)
-            # - Send request through test client.
+            # - odesle pozadavek testovacim klientem
             accounts = client.get("/api/auth/accounts")
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(accounts.headers["Cache-Control"], "no-store")
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(accounts.json()["accounts"][0]["password"], self.password)
-            # - Send request through test client.
-            # - json: JSON request body.
+            # - odesle pozadavek testovacim klientem
+            # - json: telo pozadavku ve formatu json
             client.post("/api/auth/accounts/password", json=data)
-            # - Open session from session factory.
+            # - otevre relaci pomoci tovarny
             with self.sessions() as db:
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(db.get(User, 1).password_hash, self.password_hash)
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(
-                    # - scalar(): Read one scalar query result.
+                    # - scalar(): nacte jednu hodnotu dotazu
                     db.scalar(select(func.count()).select_from(test_credentials)), 1
                 )
 
     # === Method: test_test_password_rejects_incorrect_passwords_and_untrusted_origins ===
-    # Checks this behavior: test password rejects incorrect passwords and untrusted origins.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odmitnuti chybneho vyvojoveho hesla a neduveryhodneho puvodu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_test_password_rejects_incorrect_passwords_and_untrusted_origins(self):
-        # - Close test client after block.
+        # - po bloku uzavre testovaciho klienta
         with self.picker_client() as client:
-            # - Send request through test client.
+            # - odesle pozadavek testovacim klientem
             wrong = client.post(
+                # - textova hodnota zapsana primo v kodu
                 "/api/auth/accounts/password",
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json={"email": "manager@example.com", "password": "incorrect-password"},
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(wrong.status_code, 401)
-            # - Send request through test client.
+            # - odesle pozadavek testovacim klientem
             blocked = client.post(
+                # - textova hodnota zapsana primo v kodu
                 "/api/auth/accounts/password",
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json={"email": "manager@example.com", "password": self.password},
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers={"Origin": "http://evil.example"},
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(blocked.status_code, 403)
-            # - Open session from session factory.
+            # - otevre relaci pomoci tovarny
             with self.sessions() as db:
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(
-                    # - scalar(): Read one scalar query result.
+                    # - scalar(): nacte jednu hodnotu dotazu
                     db.scalar(select(func.count()).select_from(test_credentials)), 0
                 )
 
     # === Method: test_test_mode_login_captures_password_but_normal_login_does_not ===
-    # Checks this behavior: test mode login captures password but normal login does not.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze vyvojove prihlaseni zachyti heslo, ale bezne prihlaseni ne.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_test_mode_login_captures_password_but_normal_login_does_not(self):
-        # - Close test client after block.
+        # - po bloku uzavre testovaciho klienta
         with self.picker_client() as client:
-            # - Sign in through test helper.
+            # - prihlasi se testovaci pomocnou funkci
             self.login(client)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
+                # - hodnota porovnavana v tomto overeni testu
                 client.get("/api/auth/accounts").json()["accounts"][0]["password"],
+                # - hodnota porovnavana v tomto overeni testu
                 self.password,
             )
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with self.sessions.begin() as db:
-            # - Run the prepared SQL statement.
+            # - provede pripraveny sql prikaz
             db.execute(test_credentials.delete())
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Open session from session factory.
+        # - otevre relaci pomoci tovarny
         with self.sessions() as db:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - scalar(): Read one scalar query result.
+                # - scalar(): nacte jednu hodnotu dotazu
                 db.scalar(select(func.count()).select_from(test_credentials)), 0
             )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/auth/accounts/password",
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json={"email": "manager@example.com", "password": self.password},
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             404,
         )
 
     # === Method: test_changed_password_stops_offering_an_outdated_test_copy ===
-    # Checks this behavior: changed password stops offering an outdated test copy.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze po zmene hesla neni nabizena jeho stara kopie.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_changed_password_stops_offering_an_outdated_test_copy(self):
-        # - Close test client after block.
+        # - po bloku uzavre testovaciho klienta
         with self.picker_client() as client:
-            # - Send request through test client.
+            # - odesle pozadavek testovacim klientem
             client.post(
+                # - textova hodnota zapsana primo v kodu
                 "/api/auth/accounts/password",
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json={"email": "manager@example.com", "password": self.password},
             )
-            # - Commit together; rollback on error.
+            # - potvrdi celek; pri chybe vrati zmeny
             with self.sessions.begin() as db:
-                # - Password library output for storage.
+                # - vystup knihovny hesel pro ulozeni
                 db.get(User, 1).password_hash = hash_password("New-example-password-8")
-            # - Require no stored value.
+            # - vyzaduje chybejici ulozenou hodnotu
             self.assertIsNone(
+                # - hodnota porovnavana v tomto overeni testu
                 client.get("/api/auth/accounts").json()["accounts"][0]["password"]
             )
 
     # === Method: test_purging_test_passwords_preserves_normal_accounts_and_login ===
-    # Checks this behavior: purging test passwords preserves normal accounts and login.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze smazani vyvojovych hesel zachova bezne ucty a prihlaseni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_purging_test_passwords_preserves_normal_accounts_and_login(self):
-        # - Close test client after block.
+        # - po bloku uzavre testovaciho klienta
         with self.picker_client() as client:
-            # - Send request through test client.
+            # - odesle pozadavek testovacim klientem
             client.post(
+                # - textova hodnota zapsana primo v kodu
                 "/api/auth/accounts/password",
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json={"email": "manager@example.com", "password": self.password},
             )
+        # - smaze pouze testovaci tabulku kopii hesel
         purge_test_passwords(self.engine)
+        # - zopakuje odstraneni testovacich kopii hesel
         purge_test_passwords(self.engine)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.get("/api/auth/accounts").json(),
+            # - hodnota porovnavana v tomto overeni testu
             {"enabled": False, "accounts": []},
         )
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
-        # - Open session from session factory.
+        # - otevre relaci pomoci tovarny
         with self.sessions() as db:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(db.get(User, 1).password_hash, self.password_hash)
-            # - Compare actual and expected values.
-            # - scalar(): Read one scalar query result.
+            # - porovna skutecnou a ocekavanou hodnotu
+            # - scalar(): nacte jednu hodnotu dotazu
             self.assertEqual(db.scalar(select(func.count()).select_from(User)), 2)
 
     # === Method: test_all_contract_routes_are_registered ===
-    # Checks this behavior: all contract routes are registered.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi registraci vsech cest rozhrani.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_all_contract_routes_are_registered(self):
-        # - Required routes or result values.
+        # - pozadovane cesty nebo vysledne hodnoty
         expected = {
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/auth/login"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/auth/refresh"),
+            # - textova hodnota zapsana primo v kodu
             ("get", "/api/auth/me"),
+            # - textova hodnota zapsana primo v kodu
             ("get", "/api/logs"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/auth/logout"),
+            # - textova hodnota zapsana primo v kodu
             ("get", "/api/workspace"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/employees"),
+            # - textova hodnota zapsana primo v kodu
             ("patch", "/api/employees/{employee_id}"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/requests"),
+            # - textova hodnota zapsana primo v kodu
             ("patch", "/api/requests/{request_id}"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/requests/{request_id}/decision"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/requests/submit"),
+            # - textova hodnota zapsana primo v kodu
             ("put", "/api/settings"),
+            # - textova hodnota zapsana primo v kodu
             ("put", "/api/planning"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/generation"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/generation/control"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/schedules/{schedule_id}/publish"),
+            # - textova hodnota zapsana primo v kodu
             ("patch", "/api/shifts/{shift_id}"),
+            # - textova hodnota zapsana primo v kodu
             ("get", "/api/shifts/{shift_id}/swap-candidates"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/swaps"),
+            # - textova hodnota zapsana primo v kodu
             ("post", "/api/swaps/{swap_id}/respond"),
         }
-        # - Observed routes or result values.
-        # - Comprehension: Build collection using loop.
+        # - zjistene cesty nebo vysledne hodnoty
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         actual = {
+            # - dvojice http metody a adresy cesty
             (method, path)
+            # - textova hodnota zapsana primo v kodu
             for path, methods in self.app.openapi()["paths"].items()
+            # - cyklus dodava dalsi polozku vytvarene kolekce
             for method in methods
         }
-        # - Require a true condition.
+        # - vyzaduje pravdivou podminku
         self.assertTrue(expected <= actual)
 
     # === Method: test_anonymous_requests_require_authentication ===
-    # Checks this behavior: anonymous requests require authentication.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze anonymni pozadavky vyzaduji prihlaseni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_anonymous_requests_require_authentication(self):
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/workspace").status_code, 401)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
     # === Method: test_logs_shell_is_available_without_exposing_log_data ===
-    # Checks this behavior: logs shell is available without exposing log data.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi dostupnost stranky logu bez zverejneni dat logu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_logs_shell_is_available_without_exposing_log_data(self):
-        # - Send request through test client.
+        # - odesle pozadavek testovacim klientem
         page = self.client.get("/logs")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(page.status_code, 200)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn('id="login-form"', page.text)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn('id="output"', page.text)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(page.headers["cache-control"], "no-store")
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("frame-ancestors 'none'", page.headers["content-security-policy"])
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for path, mime in (
+            # - textova hodnota zapsana primo v kodu
             ("/logs/assets/app.mjs", "text/javascript"),
+            # - textova hodnota zapsana primo v kodu
             ("/logs/assets/style.css", "text/css"),
         ):
-            # - HTTP response from request.
+            # - http odpoved na pozadavek
             response = self.client.get(path)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(response.status_code, 200)
-            # - Require expected item or text.
+            # - vyzaduje ocekavanou polozku nebo text
             self.assertIn(mime, response.headers["content-type"])
 
     # === Method: test_log_data_requires_management_and_honors_session_expiry ===
-    # Checks this behavior: log data requires management and honors session expiry.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze data logu vyzaduji vedeni a respektuji platnost relace.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_log_data_requires_management_and_honors_session_expiry(self):
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/logs").status_code, 401)
-        # - Sign in through test helper.
-        # - email='staff@example.com': Account email address.
+        # - prihlasi se testovaci pomocnou funkci
+        # - email='staff@example.com': emailova adresa uctu
         self.login(email="staff@example.com")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/logs").status_code, 403)
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with (
+            # - docasna slozka s automatickym uklidem
             tempfile.TemporaryDirectory() as directory,
+            # - textova hodnota zapsana primo v kodu
             patch.dict(os.environ, {"LOG_DIR": directory}),
         ):
-            # - Selected log or temporary file.
-            # - Read and validate URL identifier.
+            # - vybrany log nebo docasny soubor
+            # - nacte a overi identifikator z adresy
             path = Path(directory) / "backend-42.log"
-            # - Write text into test file.
-            # - encoding='utf-8': Text file character encoding.
+            # - zapise text do testovaciho souboru
+            # - encoding='utf-8': kodovani textoveho souboru
             path.write_text("2027-01-01 10:00:00,000 INFO: First\n", encoding="utf-8")
-            # - Operation output for further checks.
+            # - vysledek operace pro dalsi kontroly
             result = self.client.get("/api/logs")
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(result.status_code, 200, result.text)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(result.headers["cache-control"], "no-store")
-            # - Require expected item or text.
+            # - vyzaduje ocekavanou polozku nebo text
             self.assertIn("First", result.json()["entries"][0]["text"])
-            # - Close file automatically after block.
-            # - encoding='utf-8': Text file character encoding.
+            # - po bloku automaticky zavre soubor
+            # - encoding='utf-8': kodovani textoveho souboru
             with path.open("a", encoding="utf-8") as stream:
+                # - pripise novy uplny zaznam testovaciho logu
                 stream.write("2027-01-01 10:00:01,000 INFO: New line\n")
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(len(self.client.get("/api/logs").json()["entries"]), 2)
+            # - umyslne zneplatni aktualni testovaci pristup
             self.expire_access()
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(self.client.get("/api/logs").status_code, 401)
 
     # === Method: test_log_limit_and_https_are_enforced ===
-    # Checks this behavior: log limit and HTTPS are enforced.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi vynuceni limitu logu a https.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_log_limit_and_https_are_enforced(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for limit in (0, 501, "bad"):
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - params: URL query parameters.
+                # - params: parametry dotazu v adrese
                 self.client.get("/api/logs", params={"limit": limit}).status_code, 422
             )
-        # - Close test client after block.
-        # - base_url='http://testserver': Test client server address.
+        # - po bloku uzavre testovaciho klienta
+        # - base_url='http://testserver': adresa serveru testovaciho klienta
         with TestClient(self.app, base_url="http://testserver") as plain:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(plain.get("/logs").status_code, 400)
 
     # === Method: test_log_directory_errors_do_not_expose_internal_paths ===
-    # Checks this behavior: log directory errors do not expose internal paths.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze chyby slozky logu neprozradi interni cesty.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_log_directory_errors_do_not_expose_internal_paths(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with patch(
-            # - side_effect: Replacement behavior for this test.
+            # - side_effect: nahradni chovani pro tento test
             "routers.logs.read_log_tail", side_effect=PermissionError("private/path")
         ):
-            # - HTTP response from request.
+            # - http odpoved na pozadavek
             response = self.client.get("/api/logs")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 503)
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("private/path", response.text)
 
     # === Method: test_staff_is_denied_every_management_write ===
-    # Checks this behavior: staff is denied every management write.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odmitnuti zamestnance pri vsech zapisech pro vedeni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staff_is_denied_every_management_write(self):
-        # - Sign in through test helper.
-        # - email='staff@example.com': Account email address.
+        # - prihlasi se testovaci pomocnou funkci
+        # - email='staff@example.com': emailova adresa uctu
         self.login(email="staff@example.com")
-        # - Request scenarios defined by test.
+        # - scenare pozadavku definovane testem
         cases = [
+            # - zacatek seskupenych hodnot n-tice
             (
+                # - textova hodnota zapsana primo v kodu
                 "POST",
+                # - textova hodnota zapsana primo v kodu
                 "/api/employees",
+                # - slovnik s pojmenovanymi hodnotami
                 {
-                    # - name: Display name.
+                    # - name: zobrazovane jmeno
                     "name": "Test",
-                    # - email: Account email address.
+                    # - email: emailova adresa uctu
                     "email": "new@example.com",
-                    # - password: Submitted account password.
+                    # - password: odeslane heslo k uctu
                     "password": "12345678",
-                    # - profession: Displayed profession name.
+                    # - profession: zobrazovany nazev profese
                     "profession": "Doctor",
-                    # - professionType: Doctor or nurse category.
+                    # - professiontype: kategorie lekar nebo sestra
                     "professionType": "doctor",
                 },
             ),
+            # - pevna hodnota pouzita v teto operaci
             ("PATCH", "/api/employees/2", {"active": False}),
+            # - textova hodnota zapsana primo v kodu
             ("PUT", "/api/settings", settings_fixture()),
+            # - textova hodnota zapsana primo v kodu
             ("PUT", "/api/planning", {"month": "2027-02"}),
+            # - zacatek seskupenych hodnot n-tice
             (
+                # - textova hodnota zapsana primo v kodu
                 "POST",
+                # - textova hodnota zapsana primo v kodu
                 "/api/generation",
+                # - pevna hodnota pouzita v teto operaci
                 {"month": "2027-02", "processes": 2, "mode": "LIMIT", "limit": 1},
             ),
+            # - textova hodnota zapsana primo v kodu
             ("POST", "/api/generation/control", {"action": "pause"}),
+            # - pevna hodnota pouzita v teto operaci
             ("POST", "/api/schedules/1/publish", None),
+            # - textova hodnota zapsana primo v kodu
             ("PATCH", "/api/shifts/1", {"employeeIds": []}),
+            # - textova hodnota zapsana primo v kodu
             ("POST", "/api/requests/1/decision", {"status": "approved"}),
         ]
-        # - Process each item or condition.
+        # - projde jednotlive polozky nebo podminky
         for method, path, body in cases:
-            # - path: URL path or filesystem location.
+            # - path: cesta v adrese nebo souborovem systemu
             with self.subTest(path=path):
-                # - Operation output for further checks.
+                # - vysledek operace pro dalsi kontroly
                 result = self.client.request(
-                    # - json: JSON request body.
-                    # - headers: Request or response metadata.
+                    # - json: telo pozadavku ve formatu json
+                    # - headers: metadata pozadavku nebo odpovedi
                     method, path, json=body, headers=self.csrf()
                 )
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(result.status_code, 403, result.text)
 
     # === Method: test_manager_cannot_execute_staff_swap_actions ===
-    # Checks this behavior: manager cannot execute staff swap actions.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze vedouci nesmi provadet zamestnanecke akce vymeny.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_cannot_execute_staff_swap_actions(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for method, path, body in [
+            # - pevna hodnota pouzita v teto operaci
             ("GET", "/api/shifts/1/swap-candidates", None),
+            # - zacatek seskupenych hodnot n-tice
             (
+                # - textova hodnota zapsana primo v kodu
                 "POST",
+                # - textova hodnota zapsana primo v kodu
                 "/api/swaps",
+                # - slovnik s pojmenovanymi hodnotami
                 {
-                    # - offeredShiftId: Sender offered shift identifier.
+                    # - offeredshiftid: identifikator nabizene smeny odesilatele
                     "offeredShiftId": "1",
-                    # - candidates: Recipient and target shift pairs.
+                    # - candidates: dvojice prijemcu a cilovych smen
                     "candidates": [{"employeeId": "2", "shiftId": "3"}],
                 },
             ),
+            # - textova hodnota zapsana primo v kodu
             ("POST", "/api/swaps/1/respond", {"action": "accept"}),
+            # - pevna hodnota pouzita v teto operaci
             ("POST", "/api/requests/submit", None),
         ]:
-            # - path: URL path or filesystem location.
+            # - path: cesta v adrese nebo souborovem systemu
             with self.subTest(path=path):
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(
+                    # - hodnota porovnavana v tomto overeni testu
                     self.client.request(
-                        # - json: JSON request body.
-                        # - headers: Request or response metadata.
+                        # - json: telo pozadavku ve formatu json
+                        # - headers: metadata pozadavku nebo odpovedi
                         method, path, json=body, headers=self.csrf()
+                    # - hodnota porovnavana v tomto overeni testu
                     ).status_code,
+                    # - hodnota porovnavana v tomto overeni testu
                     403,
                 )
 
     # === Method: test_manager_employee_write_delegates_and_filters_response ===
-    # Checks this behavior: manager employee write delegates and filters response.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi predani zapisu zamestnance sluzbe a filtrovani odpovedi.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_employee_write_delegates_and_filters_response(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Request data or parsed response.
+        # - data pozadavku nebo rozebrana odpoved
         body = {
-            # - name: Display name.
+            # - name: zobrazovane jmeno
             "name": "Test",
-            # - email: Account email address.
+            # - email: emailova adresa uctu
             "email": "new@example.com",
-            # - password: Submitted account password.
+            # - password: odeslane heslo k uctu
             "password": "12345678",
-            # - profession: Displayed profession name.
+            # - profession: zobrazovany nazev profese
             "profession": "Doctor",
-            # - professionType: Doctor or nurse category.
+            # - professiontype: kategorie lekar nebo sestra
             "professionType": "doctor",
         }
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with patch.object(
+            # - router spravy zamestnancu
             employees,
+            # - textova hodnota zapsana primo v kodu
             "create_employee",
-            # - return_value: Replacement method return value.
-            # - **mapping: Merge existing dictionary values.
+            # - return_value: hodnota vracena nahradni metodou
+            # - **mapping: slouci existujici hodnoty slovniku
             return_value={**employee_fixture(), "password_hash": "must-not-leak"},
+        # - zpristupni nahradu volani pro overeni testem
         ) as operation:
-            # - HTTP response from request.
+            # - http odpoved na pozadavek
             response = self.client.post(
-                # - json: JSON request body.
-                # - headers: Request or response metadata.
+                # - json: telo pozadavku ve formatu json
+                # - headers: metadata pozadavku nebo odpovedi
                 "/api/employees", json=body, headers=self.csrf()
             )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 201, response.text)
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("password", response.text)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - get_secret_value(): Read protected password field text.
+            # - get_secret_value(): nacte text chraneneho pole hesla
             operation.call_args.args[1].password.get_secret_value(), "12345678"
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(operation.call_args.args[2].id, 1)
 
     # === Method: test_employee_patch_keeps_new_rules_and_omitted_fields ===
-    # Checks this behavior: employee patch keeps new rules and omitted fields.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi zachovani novych pravidel a vynechanych poli pri uprave zamestnance.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_employee_patch_keeps_new_rules_and_omitted_fields(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with patch.object(
-            # - return_value: Replacement method return value.
+            # - return_value: hodnota vracena nahradni metodou
             employees, "update_employee", return_value=employee_fixture()
+        # - zpristupni nahradu volani pro overeni testem
         ) as operation:
-            # - HTTP response from request.
+            # - http odpoved na pozadavek
             response = self.client.patch(
+                # - nazev nebo hodnota docasne nahrady v testu
                 "/api/employees/2",
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json={"limitRules": [{"scope": "week", "minDay": 2}], "active": False},
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers=self.csrf(),
             )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 200, response.text)
-        # - Validated update passed by router.
+        # - overena aktualizace predana routerem
         change = operation.call_args.args[2]
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(change.limit_rules[0].min_day, 2)
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("password", change.model_fields_set)
 
     # === Method: test_settings_and_period_selection_delegate_validated_configuration ===
-    # Checks this behavior: settings and period selection delegate validated configuration.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi predani overene konfigurace nastaveni a vyberu obdobi.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_settings_and_period_selection_delegate_validated_configuration(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with patch.object(settings_service, "save_settings") as save:
-            # - HTTP response from request.
+            # - http odpoved na pozadavek
             response = self.client.put(
-                # - json: JSON request body.
-                # - headers: Request or response metadata.
+                # - json: telo pozadavku ve formatu json
+                # - headers: metadata pozadavku nebo odpovedi
                 "/api/settings", json=settings_fixture(), headers=self.csrf()
             )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 204, response.text)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(save.call_args.args[1].cutoff_days, 7)
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with patch.object(
+            # - router vyberu planovaneho obdobi
             planning,
+            # - textova hodnota zapsana primo v kodu
             "select_period",
-            # - return_value: Replacement method return value.
+            # - return_value: hodnota vracena nahradni metodou
             return_value={
-                # - month: Planning month key.
+                # - month: klic planovaneho mesice
                 "month": "2027-02",
-                # - from: Inclusive range start date.
+                # - from: prvni datum intervalu vcetne
                 "from": "2027-02-03",
-                # - to: Inclusive range end date.
+                # - to: posledni datum intervalu vcetne
                 "to": "2027-03-02",
-                # - cutoff: Last staff request date.
+                # - cutoff: datum uzaverky pozadavku zamestnancu
                 "cutoff": "2027-01-27",
-                # - closed: Staff request cutoff passed.
+                # - closed: priznak prekrocene uzaverky pozadavku
                 "closed": False,
             },
+        # - zpristupni nahradu vyberu obdobi
         ) as select_period:
-            # - HTTP response from request.
+            # - http odpoved na pozadavek
             response = self.client.put(
+                # - textova hodnota zapsana primo v kodu
                 "/api/planning",
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json={"month": "2027-02", "from": "2027-02-03", "to": "2027-03-02"},
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers=self.csrf(),
             )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 200, response.text)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             select_period.call_args.args[1].to_date.isoformat(), "2027-03-02"
         )
 
     # === Method: test_generation_modes_reach_service_without_unused_values ===
-    # Checks this behavior: generation modes reach service without unused values.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi predani rezimu generovani sluzbe bez nepouzitych hodnot.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_generation_modes_reach_service_without_unused_values(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for mode, extra in (
+            # - textova hodnota zapsana primo v kodu
             ("UNLIMITED", {}),
+            # - pevna hodnota pouzita v teto operaci
             ("LIMIT", {"limit": 1}),
+            # - pevna hodnota pouzita v teto operaci
             ("TIMEOUT", {"timeout": 1}),
         ):
-            # - mode: Processing or generation mode.
+            # - mode: rezim zpracovani nebo generovani
             with self.subTest(mode=mode):
-                # - Generation job response data.
+                # - data odpovedi ulohy generovani
                 job = dict(
-                    # - id='1': Record identifier.
+                    # - id='1': identifikator zaznamu
                     id="1",
-                    # - month='2027-02': Planning month key.
+                    # - month='2027-02': klic planovaneho mesice
                     month="2027-02",
-                    # - mode: Processing or generation mode.
+                    # - mode: rezim zpracovani nebo generovani
                     mode=mode,
-                    # - processes=2: Requested worker process count.
+                    # - processes=2: pozadovany pocet pracovnich procesu
                     processes=2,
-                    # - status='running': Current record state.
+                    # - status='running': aktualni stav zaznamu
                     status="running",
-                    # - found=0: Number of saved solutions.
+                    # - found=0: pocet ulozenych reseni
                     found=0,
-                    # - target: LIMIT mode solution target.
+                    # - target: cilovy pocet reseni rezimu limit
                     target=extra.get("limit"),
-                    # - stale=False: Inputs changed after generation started.
+                    # - stale=false: vstupy zmenene po spusteni generovani
                     stale=False,
-                    # - workers: Generation worker progress records.
+                    # - workers: zaznamy prubehu pracovnich procesu
                     workers=[],
                 )
-                # - Temporarily replace selected method behavior.
+                # - docasne nahradi chovani vybrane metody
                 with patch.object(
-                    # - return_value: Replacement method return value.
+                    # - return_value: hodnota vracena nahradni metodou
                     generation, "start_generation", return_value=job
+                # - zpristupni nahradu spusteni generovani
                 ) as start:
-                    # - HTTP response from request.
+                    # - http odpoved na pozadavek
                     response = self.client.post(
+                        # - textova hodnota zapsana primo v kodu
                         "/api/generation",
-                        # - json: JSON request body.
-                        # - **mapping: Merge existing dictionary values.
+                        # - json: telo pozadavku ve formatu json
+                        # - **mapping: slouci existujici hodnoty slovniku
                         json={
-                            # - month: Planning month key.
+                            # - month: klic planovaneho mesice
                             "month": "2027-02",
-                            # - processes: Requested worker process count.
+                            # - processes: pozadovany pocet pracovnich procesu
                             "processes": 2,
-                            # - mode: Processing or generation mode.
+                            # - mode: rezim zpracovani nebo generovani
                             "mode": mode,
+                            # - rozbali dalsi pojmenovane volby testu
                             **extra,
                         },
-                        # - headers: Request or response metadata.
+                        # - headers: metadata pozadavku nebo odpovedi
                         headers=self.csrf(),
                     )
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(response.status_code, 201, response.text)
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(start.call_args.args[1].mode, mode)
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(start.call_args.args[1].processes, 2)
 
     # === Method: test_all_run_controls_delegate_without_implicit_restart ===
-    # Checks this behavior: all run controls delegate without implicit restart.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi predani vsech povelu bez nevyzadaneho restartu vypoctu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_all_run_controls_delegate_without_implicit_restart(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for action in ("pause", "resume", "stop"):
-            # - Temporarily replace selected method behavior.
+            # - docasne nahradi chovani vybrane metody
             with (
-                # - action: Requested control or exchange action.
+                # - action: pozadovana ridici akce nebo akce vymeny
                 self.subTest(action=action),
+                # - textova hodnota zapsana primo v kodu
                 patch.object(generation, "control_generation") as control,
             ):
-                # - HTTP response from request.
+                # - http odpoved na pozadavek
                 response = self.client.post(
+                    # - textova hodnota zapsana primo v kodu
                     "/api/generation/control",
-                    # - json: JSON request body.
+                    # - json: telo pozadavku ve formatu json
                     json={"action": action},
-                    # - headers: Request or response metadata.
+                    # - headers: metadata pozadavku nebo odpovedi
                     headers=self.csrf(),
                 )
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(response.status_code, 204, response.text)
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(control.call_args.args[1].action, action)
 
     # === Method: test_manager_workspace_exposes_only_completed_swaps ===
-    # Checks this behavior: manager workspace exposes only completed swaps.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze pracovni prostor vedouciho zobrazuje jen uzavrene vymeny.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_workspace_exposes_only_completed_swaps(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Input or response data.
+        # - data vstupu nebo odpovedi
         data = workspace_fixture()
-        # - Shift exchange offers.
-        # - Comprehension: Build collection using loop.
+        # - nabidky vymeny smen
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         data["swaps"] = [
+            # - vytvori slovnik klicu a hodnot
             dict(
-                # - id: Record identifier.
+                # - id: identifikator zaznamu
                 id=str(i),
-                # - senderId='2': Exchange sender identifier.
+                # - senderid='2': identifikator odesilatele nabidky vymeny
                 senderId="2",
-                # - recipientIds: Ordered recipient identifiers.
+                # - recipientids: serazene identifikatory prijemcu
                 recipientIds=["3"],
-                # - offeredShiftId='1': Sender offered shift identifier.
+                # - offeredshiftid='1': identifikator nabizene smeny odesilatele
                 offeredShiftId="1",
-                # - targetShiftIds: Matching target shift identifiers.
+                # - targetshiftids: odpovidajici identifikatory cilovych smen
                 targetShiftIds=["2"],
-                # - status: Current record state.
+                # - status: aktualni stav zaznamu
                 status=status,
             )
+            # - pevna hodnota pouzita v teto operaci
             for i, status in enumerate(("pending", "accepted", "rejected"), 1)
         ]
-        # - Temporarily replace selected method behavior.
-        # - return_value: Replacement method return value.
+        # - docasne nahradi chovani vybrane metody
+        # - return_value: hodnota vracena nahradni metodou
         with patch.object(workspace, "get_workspace", return_value=data):
-            # - HTTP response from request.
+            # - http odpoved na pozadavek
             response = self.client.get("/api/workspace")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 200, response.text)
-        # - Compare actual and expected values.
-        # - Comprehension: Build collection using loop.
+        # - porovna skutecnou a ocekavanou hodnotu
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         self.assertEqual([s["status"] for s in response.json()["swaps"]], ["accepted"])
 
     # === Method: test_private_advanced_rules_never_reach_staff ===
-    # Checks this behavior: private advanced rules never reach staff.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze soukroma pokrocila pravidla nikdy nedostane zamestnanec.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_private_advanced_rules_never_reach_staff(self):
-        # - Sign in through test helper.
-        # - email='staff@example.com': Account email address.
+        # - prihlasi se testovaci pomocnou funkci
+        # - email='staff@example.com': emailova adresa uctu
         self.login(email="staff@example.com")
-        # - Input or response data.
+        # - data vstupu nebo odpovedi
         data = workspace_fixture()
-        # - Replace the specified mapping values.
+        # - nahradi vybrane hodnoty slovniku
         data["employees"][0].update(
-            # - limitRules: Advanced working limit rules.
-            # - scope='week': Weekly or period limits.
-            # - minDay=2: Minimum day shift count.
+            # - limitrules: pokrocila pravidla pracovnich limitu
+            # - scope='week': limity za tyden nebo obdobi
+            # - minday=2: nejmensi pocet dennich smen
             limitRules=[dict(scope="week", minDay=2)],
-            # - cooperationRules: Advanced colleague relation rules.
-            # - relationType='required': Blocked or required relation.
-            # - colleagueIds: Related employee identifiers.
+            # - cooperationrules: pokrocila pravidla vztahu s kolegy
+            # - relationtype='required': zakazana nebo pozadovana spoluprace
+            # - colleagueids: identifikatory propojenych zamestnancu
             cooperationRules=[dict(relationType="required", colleagueIds=["3"])],
         )
-        # - Temporarily replace selected method behavior.
-        # - return_value: Replacement method return value.
+        # - docasne nahradi chovani vybrane metody
+        # - return_value: hodnota vracena nahradni metodou
         with patch.object(workspace, "get_workspace", return_value=data):
-            # - HTTP response from request.
+            # - http odpoved na pozadavek
             response = self.client.get("/api/workspace")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 200, response.text)
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for key in ("email", "limitRules", "cooperationRules", "blockedIds"):
-            # - Reject unexpected item or text.
+            # - odmitne neocekavanou polozku nebo text
             self.assertNotIn(key, response.json()["employees"][0])
-        # - Require no stored value.
+        # - vyzaduje chybejici ulozenou hodnotu
         self.assertIsNone(response.json()["settings"])
 
     # === Method: test_login_stores_only_digests_and_secure_cookies ===
-    # Checks this behavior: login stores only digests and secure cookies.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi ukladani jen otisku a bezpecnych cookie pri prihlaseni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_login_stores_only_digests_and_secure_cookies(self):
-        # - HTTP response from request.
+        # - http odpoved na pozadavek
         response = self.login()
-        # - Token read from request cookies.
+        # - token nacteny z cookie pozadavku
         token = self.client.cookies.get(self.config.session_cookie)
-        # - CSRF token from session code.
+        # - csrf token z prihlasovaciho kodu
         csrf = self.client.cookies.get(self.config.csrf_cookie)
+        # - nacte vsechny hlavicky nastavujici cookie
         cookies = response.headers.get_list("set-cookie")
+        # - najde pristupovou cookie podle nastaveneho nazvu
         auth_cookie = next(
+            # - hodnota vybrana predchozi casti testu
             value
+            # - cyklus dodava dalsi polozku vytvarene kolekce
             for value in cookies
+            # - textova hodnota zapsana primo v kodu
             if value.startswith(self.config.session_cookie + "=")
         )
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("HttpOnly", auth_cookie)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Secure", auth_cookie)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("SameSite=strict", auth_cookie)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Path=/", auth_cookie)
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("Domain=", auth_cookie)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(token), 43)
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn(token, response.text)
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("password", response.text)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.json()["role"], "admin")
-        # - Open session from session factory.
+        # - otevre relaci pomoci tovarny
         with self.sessions() as db:
-            # - Session loaded from database.
-            # - scalar(): Read one scalar query result.
+            # - relace nactena z databaze
+            # - scalar(): nacte jednu hodnotu dotazu
             stored = db.scalar(select(AuthSession))
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(stored.token_hash, token_digest(token))
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(stored.csrf_hash, token_digest(csrf))
-            # - Require different actual values.
+            # - vyzaduje rozdilne skutecne hodnoty
             self.assertNotEqual(stored.token_hash, token)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.headers["cache-control"], "no-store")
 
     # === Method: test_invalid_credentials_do_not_create_sessions ===
-    # Checks this behavior: invalid credentials do not create sessions.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze neplatne prihlasovaci udaje nevytvori relaci.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_invalid_credentials_do_not_create_sessions(self):
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for email in ("manager@example.com", "missing@example.com"):
-            # - Operation output for further checks.
+            # - vysledek operace pro dalsi kontroly
             result = self.client.post(
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 "/api/auth/login", json={"email": email, "password": "wrong-password"}
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(result.status_code, 401)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(result.json()["detail"], "Neplatný e-mail nebo heslo.")
-        # - Open session from session factory.
+        # - otevre relaci pomoci tovarny
         with self.sessions() as db:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - scalar(): Read one scalar query result.
+                # - scalar(): nacte jednu hodnotu dotazu
                 db.scalar(select(func.count()).select_from(AuthSession)), 0
             )
 
     # === Method: test_bad_relogin_keeps_the_existing_valid_session ===
-    # Checks this behavior: bad relogin keeps the existing valid session.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi zachovani platne relace po neuspesnem novem prihlaseni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_bad_relogin_keeps_the_existing_valid_session(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - HTTP response from request.
+        # - http odpoved na pozadavek
         response = self.client.post(
+            # - textova hodnota zapsana primo v kodu
             "/api/auth/login",
-            # - json: JSON request body.
+            # - json: telo pozadavku ve formatu json
             json={"email": "manager@example.com", "password": "wrong"},
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.status_code, 401)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
     # === Method: test_csrf_origin_and_token_are_required ===
-    # Checks this behavior: CSRF origin and token are required.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi povinny puvod pozadavku a csrf token.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_csrf_origin_and_token_are_required(self):
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/auth/login",
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers={"Origin": "https://evil.example"},
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json={"email": "manager@example.com", "password": self.password},
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             403,
         )
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.post("/api/auth/logout").status_code, 403)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 "/api/auth/logout", headers={"X-CSRF-Token": "a" * 43}
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             403,
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
-                # - headers: Request or response metadata.
-                # - **mapping: Merge existing dictionary values.
+                # - headers: metadata pozadavku nebo odpovedi
+                # - **mapping: slouci existujici hodnoty slovniku
                 "/api/auth/logout", headers={**self.csrf(), "Origin": "null"}
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             403,
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             self.client.post("/api/auth/logout", headers=self.csrf()).status_code, 204
         )
 
     # === Method: test_logout_revokes_replayed_cookie ===
-    # Checks this behavior: logout revokes replayed cookie.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze odhlaseni zneplatni znovu pouzitou cookie.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_logout_revokes_replayed_cookie(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Token read from request cookies.
+        # - token nacteny z cookie pozadavku
         token = self.client.cookies.get(self.config.session_cookie)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             self.client.post("/api/auth/logout", headers=self.csrf()).status_code, 204
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.get(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/auth/me",
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers={"Cookie": f"{self.config.session_cookie}={token}"},
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             401,
         )
-        # - Open session from session factory.
+        # - otevre relaci pomoci tovarny
         with self.sessions() as db:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - scalar(): Read one scalar query result.
+                # - scalar(): nacte jednu hodnotu dotazu
                 db.scalar(select(func.count()).select_from(AuthSession)), 0
             )
 
     # === Method: test_login_rotates_existing_session ===
-    # Checks this behavior: login rotates existing session.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi nahrazeni existujici relace novym prihlasenim.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_login_rotates_existing_session(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Previous cookie before login.
+        # - predchozi cookie pred prihlasenim
         old = self.client.cookies.get(self.config.session_cookie)
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Require different actual values.
+        # - vyzaduje rozdilne skutecne hodnoty
         self.assertNotEqual(old, self.client.cookies.get(self.config.session_cookie))
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.get(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/auth/me",
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers={"Cookie": f"{self.config.session_cookie}={old}"},
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             401,
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
     # === Method: test_expired_session_is_rejected ===
-    # Checks this behavior: expired session is rejected.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odmitnuti vyprsele relace.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_expired_session_is_rejected(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with self.sessions.begin() as db:
-            # - Session loaded from database.
-            # - scalar(): Read one scalar query result.
+            # - relace nactena z databaze
+            # - scalar(): nacte jednu hodnotu dotazu
             stored = db.scalar(select(AuthSession))
-            # - Record creation time.
+            # - cas vytvoreni zaznamu
             stored.created_at = datetime.now(UTC) - timedelta(hours=2)
-            # - Absolute session expiry time.
+            # - pevny konec platnosti relace
             stored.expires_at = datetime.now(UTC) - timedelta(hours=1)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
     # === Method: expire_access ===
-    # Changes stored timestamps so the current access token is expired.
-    # Input self: Test instance created by unittest.
+    # upravi ulozene casy tak, aby platnost soucasneho pristupoveho tokenu vyprsela.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def expire_access(self):
-        # - Token read from request cookies.
+        # - token nacteny z cookie pozadavku
         token = self.client.cookies.get(self.config.access_cookie)
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with self.sessions.begin() as db:
-            # - Selected database record.
+            # - vybrany databazovy zaznam
             record = db.get(AuthSession, token_digest(token))
-            # - Record creation time.
+            # - cas vytvoreni zaznamu
             record.created_at = datetime.now(UTC) - timedelta(minutes=10)
-            # - Absolute session expiry time.
+            # - pevny konec platnosti relace
             record.expires_at = datetime.now(UTC) - timedelta(minutes=5)
 
     # === Method: test_refresh_cookie_scope_and_digest_storage ===
-    # Checks this behavior: refresh cookie scope and digest storage.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi rozsah obnovovaci cookie a ukladani otisku.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_refresh_cookie_scope_and_digest_storage(self):
-        # - HTTP response from request.
+        # - http odpoved na pozadavek
         response = self.login()
-        # - Refresh token from session code.
+        # - obnovovaci token z prihlasovaciho kodu
         refresh = self.client.cookies.get(self.config.refresh_cookie)
+        # - nacte vsechny hlavicky nastavujici cookie
         cookies = response.headers.get_list("set-cookie")
+        # - vybere obnovovaci cookie podle nastaveneho nazvu
         cookie = next(
+            # - textova hodnota zapsana primo v kodu
             v for v in cookies if v.startswith(self.config.refresh_cookie + "=")
         )
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("HttpOnly", cookie)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Secure", cookie)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("SameSite=strict", cookie)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Path=/api/auth", cookie)
+        # - vybere pristupovou cookie podle nastaveneho nazvu
         access_cookie = next(
+            # - textova hodnota zapsana primo v kodu
             v for v in cookies if v.startswith(self.config.access_cookie + "=")
         )
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Max-Age=300", access_cookie)
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn(refresh, response.text)
-        # - Open session from session factory.
+        # - otevre relaci pomoci tovarny
         with self.sessions() as db:
-            # - Selected database record.
+            # - vybrany databazovy zaznam
             record = db.get(RefreshToken, token_digest(refresh))
-            # - Require an existing value.
+            # - vyzaduje existujici hodnotu
             self.assertIsNotNone(record)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
+                # - hodnota porovnavana v tomto overeni testu
                 record.access_token_hash,
+                # - hodnota porovnavana v tomto overeni testu
                 token_digest(self.client.cookies.get(self.config.access_cookie)),
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
+                # - hodnota porovnavana v tomto overeni testu
                 record.csrf_hash,
+                # - hodnota porovnavana v tomto overeni testu
                 token_digest(self.client.cookies.get(self.config.csrf_cookie)),
             )
-            # - Require no stored value.
+            # - vyzaduje chybejici ulozenou hodnotu
             self.assertIsNone(record.used_at)
-            # - Compare within allowed numeric tolerance.
+            # - porovna cisla v povolene odchylce
             self.assertAlmostEqual(
-                # - delta=1: Allowed numeric comparison difference.
+                # - delta=1: povolena odchylka ciselneho porovnani
                 (record.expires_at - record.created_at).total_seconds(), 604800, delta=1
             )
 
     # === Method: test_refresh_rotates_pair_without_extending_absolute_expiry ===
-    # Checks this behavior: refresh rotates pair without extending absolute expiry.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi obnoveni dvojice tokenu bez prodlouzeni pevne platnosti prihlaseni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_refresh_rotates_pair_without_extending_absolute_expiry(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Previously issued access cookie.
+        # - drive vydana pristupova cookie
         old_access = self.client.cookies.get(self.config.access_cookie)
-        # - Previously issued refresh cookie.
+        # - drive vydana obnovovaci cookie
         old_refresh = self.client.cookies.get(self.config.refresh_cookie)
-        # - Previously issued CSRF cookie.
+        # - drive vydana csrf cookie
         old_csrf = self.client.cookies.get(self.config.csrf_cookie)
+        # - umyslne zneplatni aktualni testovaci pristup
         self.expire_access()
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
-        # - Operation output for further checks.
-        # - headers: Request or response metadata.
+        # - vysledek operace pro dalsi kontroly
+        # - headers: metadata pozadavku nebo odpovedi
         result = self.client.post("/api/auth/refresh", headers=self.csrf())
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.status_code, 200, result.text)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.json()["id"], "1")
-        # - Require different actual values.
+        # - vyzaduje rozdilne skutecne hodnoty
         self.assertNotEqual(
+            # - hodnota porovnavana v tomto overeni testu
             old_access, self.client.cookies.get(self.config.access_cookie)
         )
-        # - Require different actual values.
+        # - vyzaduje rozdilne skutecne hodnoty
         self.assertNotEqual(
+            # - hodnota porovnavana v tomto overeni testu
             old_refresh, self.client.cookies.get(self.config.refresh_cookie)
         )
-        # - Require different actual values.
+        # - vyzaduje rozdilne skutecne hodnoty
         self.assertNotEqual(old_csrf, self.client.cookies.get(self.config.csrf_cookie))
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.get(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/auth/me",
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers={"Cookie": f"{self.config.access_cookie}={old_access}"},
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             401,
         )
-        # - Open session from session factory.
+        # - otevre relaci pomoci tovarny
         with self.sessions() as db:
-            # - Collected records for processing.
+            # - shromazdene zaznamy ke zpracovani
             records = list(
-                # - scalars(): Read scalar query result values.
-                # - order_by(): Sort rows by these fields.
+                # - scalars(): nacte hodnoty prvniho sloupce dotazu
+                # - order_by(): seradi radky podle uvedenych poli
                 db.scalars(select(RefreshToken).order_by(RefreshToken.created_at))
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(len(records), 2)
-            # - Require an existing value.
+            # - vyzaduje existujici hodnotu
             self.assertIsNotNone(records[0].used_at)
-            # - Require no stored value.
+            # - vyzaduje chybejici ulozenou hodnotu
             self.assertIsNone(records[1].used_at)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(records[0].family_id, records[1].family_id)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(records[0].expires_at, records[1].expires_at)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - scalar(): Read one scalar query result.
+                # - scalar(): nacte jednu hodnotu dotazu
                 db.scalar(select(func.count()).select_from(AuthSession)), 1
             )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             self.client.post("/api/auth/refresh", headers=self.csrf()).status_code, 200
         )
 
     # === Method: test_replayed_refresh_revokes_entire_family_only ===
-    # Checks this behavior: replayed refresh revokes entire family only.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze opakovane obnoveni zrusi jen celou prislusnou rodinu tokenu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_replayed_refresh_revokes_entire_family_only(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Previously issued refresh cookie.
+        # - drive vydana obnovovaci cookie
         old_refresh = self.client.cookies.get(self.config.refresh_cookie)
-        # - Previously issued CSRF cookie.
+        # - drive vydana csrf cookie
         old_csrf = self.client.cookies.get(self.config.csrf_cookie)
-        # - Close test client after block.
+        # - po bloku uzavre testovaciho klienta
         with TestClient(
+            # - testovana instance aplikace
             self.app,
-            # - base_url='https://testserver': Test client server address.
+            # - base_url='https://testserver': adresa serveru testovaciho klienta
             base_url="https://testserver",
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             headers={"Origin": "https://testserver"},
+        # - zpristupni druheho oddeleneho testovaciho klienta
         ) as other:
-            # - Sign in through test helper.
+            # - prihlasi se testovaci pomocnou funkci
             self.login(other)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 self.client.post("/api/auth/refresh", headers=self.csrf()).status_code,
+                # - hodnota porovnavana v tomto overeni testu
                 200,
             )
-            # - Send request through test client.
+            # - odesle pozadavek testovacim klientem
             replay = self.client.post(
+                # - textova hodnota zapsana primo v kodu
                 "/api/auth/refresh",
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers={
+                    # - textova hodnota zapsana primo v kodu
                     "Cookie": f"{self.config.refresh_cookie}={old_refresh}",
+                    # - textova hodnota zapsana primo v kodu
                     "X-CSRF-Token": old_csrf,
                 },
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(replay.status_code, 401)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 self.client.post("/api/auth/refresh", headers=self.csrf()).status_code,
+                # - hodnota porovnavana v tomto overeni testu
                 401,
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(other.get("/api/auth/me").status_code, 200)
 
     # === Method: test_refresh_requires_valid_csrf_and_origin ===
-    # Checks this behavior: refresh requires valid CSRF and origin.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi povinny platny csrf token a puvod pri obnoveni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_refresh_requires_valid_csrf_and_origin(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Saved value before operation.
+        # - ulozena hodnota pred operaci
         original = self.client.cookies.get(self.config.refresh_cookie)
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for headers in (
+            # - slovnik s pojmenovanymi hodnotami
             {},
+            # - pevna hodnota pouzita v teto operaci
             {"X-CSRF-Token": "a" * 43},
-            # - **mapping: Merge existing dictionary values.
+            # - **mapping: slouci existujici hodnoty slovniku
             {**self.csrf(), "Origin": "https://evil.example"},
         ):
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 self.client.post("/api/auth/refresh", headers=headers).status_code, 403
             )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(original, self.client.cookies.get(self.config.refresh_cookie))
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             self.client.post("/api/auth/refresh", headers=self.csrf()).status_code, 200
         )
 
     # === Method: test_refresh_expiry_revokes_access_too ===
-    # Checks this behavior: refresh expiry revokes access too.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze vyprseni obnovovaciho tokenu zrusi i pristup.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_refresh_expiry_revokes_access_too(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with self.sessions.begin() as db:
-            # - Session loaded from database.
-            # - scalar(): Read one scalar query result.
+            # - relace nactena z databaze
+            # - scalar(): nacte jednu hodnotu dotazu
             stored = db.scalar(select(RefreshToken))
-            # - Record creation time.
+            # - cas vytvoreni zaznamu
             stored.created_at = datetime.now(UTC) - timedelta(days=8)
-            # - Absolute session expiry time.
+            # - pevny konec platnosti relace
             stored.expires_at = datetime.now(UTC) - timedelta(days=1)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             self.client.post("/api/auth/refresh", headers=self.csrf()).status_code, 401
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
-        # - Open session from session factory.
+        # - otevre relaci pomoci tovarny
         with self.sessions() as db:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - scalar(): Read one scalar query result.
+                # - scalar(): nacte jednu hodnotu dotazu
                 db.scalar(select(func.count()).select_from(AuthSession)), 0
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - scalar(): Read one scalar query result.
+                # - scalar(): nacte jednu hodnotu dotazu
                 db.scalar(select(func.count()).select_from(RefreshToken)), 0
             )
 
     # === Method: test_logout_works_after_access_expiry_and_is_idempotent ===
-    # Checks this behavior: logout works after access expiry and is idempotent.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi opakovatelnost odhlaseni a jeho funkci po vyprseni pristupu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_logout_works_after_access_expiry_and_is_idempotent(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
+        # - umyslne zneplatni aktualni testovaci pristup
         self.expire_access()
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             self.client.post("/api/auth/logout", headers=self.csrf()).status_code, 204
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.post("/api/auth/logout").status_code, 204)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.post("/api/auth/refresh").status_code, 401)
-        # - Require no stored value.
+        # - vyzaduje chybejici ulozenou hodnotu
         self.assertIsNone(self.client.cookies.get(self.config.refresh_cookie))
-        # - Open session from session factory.
+        # - otevre relaci pomoci tovarny
         with self.sessions() as db:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - scalar(): Read one scalar query result.
+                # - scalar(): nacte jednu hodnotu dotazu
                 db.scalar(select(func.count()).select_from(AuthSession)), 0
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - scalar(): Read one scalar query result.
+                # - scalar(): nacte jednu hodnotu dotazu
                 db.scalar(select(func.count()).select_from(RefreshToken)), 0
             )
 
     # === Method: test_access_and_refresh_tokens_are_not_interchangeable ===
-    # Checks this behavior: access and refresh tokens are not interchangeable.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi nezamenitelnost pristupoveho a obnovovaciho tokenu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_access_and_refresh_tokens_are_not_interchangeable(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Send request through test client.
+        # - odesle pozadavek testovacim klientem
         access = self.client.cookies.get(self.config.access_cookie)
-        # - Refresh token from session code.
+        # - obnovovaci token z prihlasovaciho kodu
         refresh = self.client.cookies.get(self.config.refresh_cookie)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.get(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/auth/me",
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers={"Cookie": f"{self.config.access_cookie}={refresh}"},
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             401,
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/auth/refresh",
-                # - headers: Request or response metadata.
-                # - **mapping: Merge existing dictionary values.
+                # - headers: metadata pozadavku nebo odpovedi
+                # - **mapping: slouci existujici hodnoty slovniku
                 headers={
+                    # - hodnota porovnavana v tomto overeni testu
                     **self.csrf(),
+                    # - hodnota porovnavana v tomto overeni testu
                     "Cookie": f"{self.config.refresh_cookie}={access}",
                 },
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             401,
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
     # === Method: test_credential_changes_revoke_refresh_history ===
-    # Checks this behavior: credential changes revoke refresh history.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi zruseni historie obnovovani po zmene prihlasovacich udaju.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_credential_changes_revoke_refresh_history(self):
-        # - Process each test-defined input case.
+        # - projde jednotlive vstupni pripady testu
         for field, value in (
+            # - textova hodnota zapsana primo v kodu
             ("email", "changed@example.com"),
+            # - textova hodnota zapsana primo v kodu
             ("password_hash", "changed-hash"),
+            # - textova hodnota zapsana primo v kodu
             ("role", "staff"),
+            # - pevna hodnota pouzita v teto operaci
             ("is_active", False),
         ):
+            # - oznaci samostatny pripad pro kazde menene pole
             with self.subTest(field=field):
-                # - Sign in through test helper.
+                # - prihlasi se testovaci pomocnou funkci
                 self.login()
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(
+                    # - hodnota porovnavana v tomto overeni testu
                     self.client.post(
-                        # - headers: Request or response metadata.
+                        # - headers: metadata pozadavku nebo odpovedi
                         "/api/auth/refresh", headers=self.csrf()
+                    # - hodnota porovnavana v tomto overeni testu
                     ).status_code,
+                    # - hodnota porovnavana v tomto overeni testu
                     200,
                 )
-                # - Commit together; rollback on error.
+                # - potvrdi celek; pri chybe vrati zmeny
                 with self.sessions.begin() as db:
-                    # - Account loaded or being created.
+                    # - nacteny nebo nove vytvareny ucet
                     user = db.get(User, 1)
-                    # - Saved value before operation.
-                    # - getattr(): Read attribute using its name.
+                    # - ulozena hodnota pred operaci
+                    # - getattr(): nacte atribut podle jeho nazvu
                     original = getattr(user, field)
+                    # - zmeni bezpecnostni udaj testovaciho uctu
                     setattr(user, field, value)
-                # - Commit together; rollback on error.
+                # - potvrdi celek; pri chybe vrati zmeny
                 with self.sessions.begin() as db:
+                    # - vrati puvodni hodnotu pro overeni zruseni relaci
                     setattr(db.get(User, 1), field, original)
-                # - Compare actual and expected values.
+                # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(
+                    # - hodnota porovnavana v tomto overeni testu
                     self.client.post(
-                        # - headers: Request or response metadata.
+                        # - headers: metadata pozadavku nebo odpovedi
                         "/api/auth/refresh", headers=self.csrf()
+                    # - hodnota porovnavana v tomto overeni testu
                     ).status_code,
+                    # - hodnota porovnavana v tomto overeni testu
                     401,
                 )
-                # - Open session from session factory.
+                # - otevre relaci pomoci tovarny
                 with self.sessions() as db:
-                    # - Compare actual and expected values.
+                    # - porovna skutecnou a ocekavanou hodnotu
                     self.assertEqual(
-                        # - scalar(): Read one scalar query result.
+                        # - scalar(): nacte jednu hodnotu dotazu
                         db.scalar(select(func.count()).select_from(RefreshToken)), 0
                     )
 
     # === Method: test_credential_change_revokes_session ===
-    # Checks this behavior: credential change revokes session.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi zruseni relace po zmene prihlasovacich udaju.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_credential_change_revokes_session(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with self.sessions.begin() as db:
-            # - Normalized account email.
+            # - email zbaveny okrajnich mezer a sjednoceny na mala pismena
             db.get(User, 1).email = "changed@example.com"
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
     # === Method: test_inactive_account_is_rejected ===
-    # Checks this behavior: inactive account is rejected.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odmitnuti neaktivniho uctu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_inactive_account_is_rejected(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with self.sessions.begin() as db:
-            # - Account activation flag.
+            # - priznak aktivniho uctu
             db.get(User, 1).is_active = False
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
     # === Method: test_reactivation_does_not_restore_old_sessions ===
-    # Checks this behavior: reactivation does not restore old sessions.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze opetovna aktivace neobnovi stare relace.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_reactivation_does_not_restore_old_sessions(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with self.sessions.begin() as db:
-            # - Account activation flag.
+            # - priznak aktivniho uctu
             db.get(User, 1).is_active = False
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with self.sessions.begin() as db:
-            # - Account activation flag.
+            # - priznak aktivniho uctu
             db.get(User, 1).is_active = True
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
     # === Method: test_csrf_token_is_bound_to_its_session ===
-    # Checks this behavior: CSRF token is bound to its session.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi vazbu csrf tokenu na jeho relaci.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_csrf_token_is_bound_to_its_session(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Close test client after block.
+        # - po bloku uzavre testovaciho klienta
         with TestClient(
+            # - testovana instance aplikace
             self.app,
-            # - base_url='https://testserver': Test client server address.
+            # - base_url='https://testserver': adresa serveru testovaciho klienta
             base_url="https://testserver",
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             headers={"Origin": "https://testserver"},
+        # - zpristupni druheho oddeleneho testovaciho klienta
         ) as other:
-            # - Sign in through test helper.
+            # - prihlasi se testovaci pomocnou funkci
             self.login(other)
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 other.post("/api/auth/logout", headers=self.csrf()).status_code, 403
             )
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 other.post("/api/auth/logout", headers=self.csrf(other)).status_code,
+                # - hodnota porovnavana v tomto overeni testu
                 204,
             )
 
     # === Method: test_staff_cannot_use_management_endpoints ===
-    # Checks this behavior: staff cannot use management endpoints.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze zamestnanec nema pristup k cestam pro vedeni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staff_cannot_use_management_endpoints(self):
-        # - Sign in through test helper.
-        # - email='staff@example.com': Account email address.
+        # - prihlasi se testovaci pomocnou funkci
+        # - email='staff@example.com': emailova adresa uctu
         self.login(email="staff@example.com")
-        # - Operation output for further checks.
+        # - vysledek operace pro dalsi kontroly
         result = self.client.post(
-            # - json: JSON request body.
-            # - headers: Request or response metadata.
+            # - json: telo pozadavku ve formatu json
+            # - headers: metadata pozadavku nebo odpovedi
             "/api/generation/control", json={"action": "stop"}, headers=self.csrf()
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.status_code, 403)
 
     # === Method: test_unimplemented_services_report_501 ===
-    # Checks this behavior: unimplemented services report 501.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odpoved 501 pri neimplementovane sluzbe.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_unimplemented_services_report_501(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Operation output for further checks.
-        # - Test exception mapping, not service incompleteness.
+        # - vysledek operace pro dalsi kontroly
+        # - overuje prevod vyjimky, nikoli nehotovost skutecne sluzby.
         with patch.object(workspace, "get_workspace", side_effect=NotImplementedError("services.workspace.get_workspace")):
+            # - nacte pracovni prostor pres testovaci http rozhrani
             result = self.client.get("/api/workspace")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.status_code, 501)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("services.workspace.get_workspace", result.json()["detail"])
 
     # === Method: test_staff_cannot_spoof_request_owner_or_approval ===
-    # Checks this behavior: staff cannot spoof request owner or approval.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze zamestnanec nemuze podvrhnout vlastnika nebo schvaleni pozadavku.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staff_cannot_spoof_request_owner_or_approval(self):
-        # - Sign in through test helper.
-        # - email='staff@example.com': Account email address.
+        # - prihlasi se testovaci pomocnou funkci
+        # - email='staff@example.com': emailova adresa uctu
         self.login(email="staff@example.com")
-        # - Request data or parsed response.
+        # - data pozadavku nebo rozebrana odpoved
         body = {
+            # - textova hodnota zapsana primo v kodu
             "type": "Dovolená",
-            # - from: Inclusive range start date.
+            # - from: prvni datum intervalu vcetne
             "from": "2027-01-01",
-            # - to: Inclusive range end date.
+            # - to: posledni datum intervalu vcetne
             "to": "2027-01-02",
-            # - employeeId: Employee account identifier.
+            # - employeeid: identifikator uctu zamestnance
             "employeeId": "1",
-            # - status: Current record state.
+            # - status: aktualni stav zaznamu
             "status": "approved",
         }
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
-                # - json: JSON request body.
-                # - headers: Request or response metadata.
+                # - json: telo pozadavku ve formatu json
+                # - headers: metadata pozadavku nebo odpovedi
                 "/api/requests", json=body, headers=self.csrf()
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             403,
         )
-        # - Employee account identifier.
+        # - identifikator uctu zamestnance
         body["employeeId"] = "2"
 
         # === Method: service_result ===
-        # Checks router-supplied request data and returns a fake service result.
-        # Input db: Open session passed by caller.
-        # Input data: Validated input from caller or FastAPI.
-        # Input actor: Authenticated account from calling router.
+        # overi data pozadavku dodana routerem a vrati umele vysledky sluzby.
+        # vstup db: otevrena databazova relace od volajiciho
+        # vstup data: overeny vstup od volajiciho nebo fastapi
+        # vstup actor: prihlaseny ucet od volajiciho routeru
         def service_result(db, data, actor):
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(data.employee_id, "2")
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(data.status, "draft")
-            # - Return the computed result.
-            # - id='1': Record identifier.
-            # - **: Pass dictionary as named arguments.
-            # - model_dump(): Convert model to Python dictionary.
+            # - vrati vypocitanou hodnotu
+            # - id='1': identifikator zaznamu
+            # - **: rozbali slovnik na pojmenovane argumenty
+            # - model_dump(): prevede model na slovnik pythonu
             return RequestResponse(id="1", **data.model_dump())
 
-        # - Temporarily replace selected method behavior.
-        # - side_effect: Replacement behavior for this test.
+        # - docasne nahradi chovani vybrane metody
+        # - side_effect: nahradni chovani pro tento test
         with patch.object(requests, "create_request", side_effect=service_result):
-            # - Operation output for further checks.
-            # - json: JSON request body.
-            # - headers: Request or response metadata.
+            # - vysledek operace pro dalsi kontroly
+            # - json: telo pozadavku ve formatu json
+            # - headers: metadata pozadavku nebo odpovedi
             result = self.client.post("/api/requests", json=body, headers=self.csrf())
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.status_code, 201, result.text)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.json()["status"], "draft")
 
     # === Method: test_staff_workspace_removes_private_fields_and_foreign_records ===
-    # Checks this behavior: staff workspace removes private fields and foreign records.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odstraneni soukromych poli a cizich zaznamu z prostoru zamestnance.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staff_workspace_removes_private_fields_and_foreign_records(self):
-        # - Sign in through test helper.
-        # - email='staff@example.com': Account email address.
+        # - prihlasi se testovaci pomocnou funkci
+        # - email='staff@example.com': emailova adresa uctu
         self.login(email="staff@example.com")
-        # - Input or response data.
+        # - data vstupu nebo odpovedi
         data = {
-            # - employees: Employee response records.
+            # - employees: odpovedi s udaji zamestnancu
             "employees": [
+                # - slovnik s pojmenovanymi hodnotami
                 {
-                    # - id: Record identifier.
+                    # - id: identifikator zaznamu
                     "id": "2",
-                    # - name: Display name.
+                    # - name: zobrazovane jmeno
                     "name": "Staff",
-                    # - email: Account email address.
+                    # - email: emailova adresa uctu
                     "email": "staff@example.com",
-                    # - role: Account permission role.
+                    # - role: role urcujici opravneni uctu
                     "role": "staff",
-                    # - profession: Displayed profession name.
+                    # - profession: zobrazovany nazev profese
                     "profession": "Doctor",
-                    # - professionType: Doctor or nurse category.
+                    # - professiontype: kategorie lekar nebo sestra
                     "professionType": "doctor",
-                    # - active: Account activation flag.
+                    # - active: priznak aktivniho uctu
                     "active": True,
-                    # - qualifications: Employee qualification names.
+                    # - qualifications: nazvy kvalifikaci zamestnance
                     "qualifications": [],
-                    # - blockedIds: Blocked colleague identifiers.
+                    # - blockedids: identifikatory zakazanych kolegu
                     "blockedIds": ["1"],
-                    # - maxHours: Maximum working hours.
+                    # - maxhours: nejvetsi pocet pracovnich hodin
                     "maxHours": 60,
                 }
             ],
-            # - schedules: Schedule response records.
+            # - schedules: odpovedi s udaji rozpisu
             "schedules": [
+                # - slovnik s pojmenovanymi hodnotami
                 {
-                    # - id: Record identifier.
+                    # - id: identifikator zaznamu
                     "id": "1",
-                    # - month: Planning month key.
+                    # - month: klic planovaneho mesice
                     "month": "2027-01",
-                    # - name: Display name.
+                    # - name: zobrazovane jmeno
                     "name": "Draft",
-                    # - status: Current record state.
+                    # - status: aktualni stav zaznamu
                     "status": "draft",
+                    # - textova hodnota zapsana primo v kodu
                     "shifts": [],
                 }
             ],
-            # - requests: Employee planning requests.
+            # - requests: planovaci pozadavky zamestnancu
             "requests": [
+                # - slovnik s pojmenovanymi hodnotami
                 {
-                    # - id: Record identifier.
+                    # - id: identifikator zaznamu
                     "id": "1",
-                    # - employeeId: Employee account identifier.
+                    # - employeeid: identifikator uctu zamestnance
                     "employeeId": "1",
+                    # - textova hodnota zapsana primo v kodu
                     "type": "Dovolená",
-                    # - from: Inclusive range start date.
+                    # - from: prvni datum intervalu vcetne
                     "from": "2027-01-01",
-                    # - to: Inclusive range end date.
+                    # - to: posledni datum intervalu vcetne
                     "to": "2027-01-01",
-                    # - status: Current record state.
+                    # - status: aktualni stav zaznamu
                     "status": "draft",
                 }
             ],
-            # - swaps: Shift exchange offers.
+            # - swaps: nabidky vymeny smen
             "swaps": [],
-            # - settings: Shared planning configuration.
+            # - settings: sdilene nastaveni planovani
             "settings": None,
-            # - job: Current generation job.
+            # - job: aktualni uloha generovani
             "job": None,
-            # - planning: Selected period and cutoff.
+            # - planning: zvolene obdobi a uzaverka
             "planning": {"month": "2027-01", "cutoff": "2026-12-25", "closed": False},
         }
-        # - Temporarily replace selected method behavior.
-        # - return_value: Replacement method return value.
+        # - docasne nahradi chovani vybrane metody
+        # - return_value: hodnota vracena nahradni metodou
         with patch.object(workspace, "get_workspace", return_value=data):
-            # - Operation output for further checks.
+            # - vysledek operace pro dalsi kontroly
             result = self.client.get("/api/workspace")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.status_code, 200, result.text)
-        # - Request data or parsed response.
+        # - data pozadavku nebo rozebrana odpoved
         body = result.json()
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("email", body["employees"][0])
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("blockedIds", body["employees"][0])
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("maxHours", body["employees"][0])
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(body["requests"], [])
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(body["schedules"], [])
 
     # === Method: test_validation_does_not_echo_password ===
-    # Checks this behavior: validation does not echo password.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze validacni chyba nevraci heslo.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_validation_does_not_echo_password(self):
-        # - Operation output for further checks.
+        # - vysledek operace pro dalsi kontroly
         result = self.client.post(
-            # - json: JSON request body.
+            # - json: telo pozadavku ve formatu json
             "/api/auth/login", json={"email": "invalid", "password": self.password}
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.status_code, 422)
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn(self.password, result.text)
 
     # === Method: test_referrer_fallback_rejects_malformed_headers ===
-    # Checks this behavior: referrer fallback rejects malformed headers.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odmitnuti chybne hlavicky pri zaloznim urceni puvodu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_referrer_fallback_rejects_malformed_headers(self):
+        # - odstrani hlavicku puvodu pro overeni zalozniho chovani
         self.client.headers.pop("Origin")
-        # - Request data or parsed response.
+        # - data pozadavku nebo rozebrana odpoved
         body = {"email": "manager@example.com", "password": self.password}
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
-                # - json: JSON request body.
-                # - headers: Request or response metadata.
+                # - json: telo pozadavku ve formatu json
+                # - headers: metadata pozadavku nebo odpovedi
                 "/api/auth/login", json=body, headers={"Referer": "http://["}
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             403,
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - json: JSON request body.
+            # - json: telo pozadavku ve formatu json
             self.client.post("/api/auth/login", json=body).status_code, 403
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/auth/login",
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json=body,
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers={"Referer": "https://testserver/docs"},
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             200,
         )
 
     # === Method: test_employee_creation_rejects_role_escalation_and_short_passwords ===
-    # Checks this behavior: employee creation rejects role escalation and short passwords.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi, ze vytvoreni zamestnance odmitne zvyseni opravneni a kratke heslo.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_employee_creation_rejects_role_escalation_and_short_passwords(self):
-        # - Sign in through test helper.
+        # - prihlasi se testovaci pomocnou funkci
         self.login()
-        # - Request data or parsed response.
+        # - data pozadavku nebo rozebrana odpoved
         body = {
-            # - name: Display name.
+            # - name: zobrazovane jmeno
             "name": "New Staff",
-            # - email: Account email address.
+            # - email: emailova adresa uctu
             "email": "new@example.com",
-            # - password: Submitted account password.
+            # - password: odeslane heslo k uctu
             "password": "12345678",
-            # - profession: Displayed profession name.
+            # - profession: zobrazovany nazev profese
             "profession": "Doctor",
-            # - professionType: Doctor or nurse category.
+            # - professiontype: kategorie lekar nebo sestra
             "professionType": "doctor",
         }
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
-                # - json: JSON request body.
-                # - headers: Request or response metadata.
-                # - **mapping: Merge existing dictionary values.
+                # - json: telo pozadavku ve formatu json
+                # - headers: metadata pozadavku nebo odpovedi
+                # - **mapping: slouci existujici hodnoty slovniku
                 "/api/employees", json={**body, "role": "admin"}, headers=self.csrf()
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             422,
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/employees",
-                # - json: JSON request body.
-                # - **mapping: Merge existing dictionary values.
+                # - json: telo pozadavku ve formatu json
+                # - **mapping: slouci existujici hodnoty slovniku
                 json={**body, "password": "1234567"},
-                # - headers: Request or response metadata.
+                # - headers: metadata pozadavku nebo odpovedi
                 headers=self.csrf(),
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             422,
         )
-        # - Compare actual and expected values.
-        # - Valid input reaches implemented service.
+        # - porovna skutecnou a ocekavanou hodnotu
+        # - platny vstup dorazi do hotove sluzby.
         with patch.object(employees, "create_employee", return_value=employee_fixture()) as operation:
+            # - odesle zalozeni zamestnance vcetne csrf hlavicky
             response = self.client.post("/api/employees", json=body, headers=self.csrf())
+        # - vyzaduje stav 201 potvrzujici vytvoreni zaznamu
         self.assertEqual(response.status_code, 201)
+        # - overi prave jedno zavolani nahrady sluzby
         operation.assert_called_once()
 
     # === Method: test_login_throttle ===
-    # Checks this behavior: login throttle.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi omezeni cetnosti prihlasovani.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_login_throttle(self):
-        # - Process each item or condition.
+        # - projde jednotlive polozky nebo podminky
         for _ in range(5):
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(
+                # - hodnota porovnavana v tomto overeni testu
                 self.client.post(
+                    # - hodnota porovnavana v tomto overeni testu
                     "/api/auth/login",
-                    # - json: JSON request body.
+                    # - json: telo pozadavku ve formatu json
                     json={"email": "manager@example.com", "password": "wrong"},
+                # - hodnota porovnavana v tomto overeni testu
                 ).status_code,
+                # - hodnota porovnavana v tomto overeni testu
                 401,
             )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
+            # - hodnota porovnavana v tomto overeni testu
             self.client.post(
+                # - hodnota porovnavana v tomto overeni testu
                 "/api/auth/login",
-                # - json: JSON request body.
+                # - json: telo pozadavku ve formatu json
                 json={"email": "manager@example.com", "password": "wrong"},
+            # - hodnota porovnavana v tomto overeni testu
             ).status_code,
+            # - hodnota porovnavana v tomto overeni testu
             429,
         )
 
     # === Method: test_secure_configuration_and_payload_normalization ===
-    # Checks this behavior: secure configuration and payload normalization.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi bezpecne nastaveni a sjednoceni vstupnich dat.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_secure_configuration_and_payload_normalization(self):
-        # - Close test client after block.
-        # - base_url='http://testserver': Test client server address.
+        # - po bloku uzavre testovaciho klienta
+        # - base_url='http://testserver': adresa serveru testovaciho klienta
         with TestClient(self.app, base_url="http://testserver") as plain:
-            # - Compare actual and expected values.
+            # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(plain.get("/api/auth/me").status_code, 400)
-        # - Expect and capture this exception.
+        # - ocekava a zachyti tuto vyjimku
         with self.assertRaises(ValueError):
-            # - cookie_secure=False: Allow local HTTP cookies.
-            # - allowed_origins: Trusted request page origins.
-            # - Comma: Single-item tuple, not string.
-            # - public.example: Deliberately invalid HTTP-cookie configuration.
+            # - cookie_secure=false: povoli mistni http cookie
+            # - allowed_origins: povolene adresy zdrojovych stranek
+            # - carka: jednoprvkova n-tice, nikoli text
+            # - public.example: zamerne neplatne nastaveni http cookie
             ApiConfig(cookie_secure=False, allowed_origins=("https://public.example",))
-        # - Require no stored value.
+        # - vyzaduje chybejici ulozenou hodnotu
         self.assertIsNone(EmployeePatch.model_validate({"password": ""}).password)
-        # - Application or test configuration.
+        # - konfigurace aplikace nebo testu
         config = GenerationStart.model_validate(
+            # - slovnik s pojmenovanymi hodnotami
             {
-                # - month: Planning month key.
+                # - month: klic planovaneho mesice
                 "month": "2027-01",
-                # - processes: Requested worker process count.
+                # - processes: pozadovany pocet pracovnich procesu
                 "processes": 2,
-                # - mode: Processing or generation mode.
+                # - mode: rezim zpracovani nebo generovani
                 "mode": "LIMIT",
-                # - limit: Maximum requested solution count.
+                # - limit: nejvyssi pozadovany pocet reseni
                 "limit": 3,
-                # - timeout: Generation time limit.
+                # - timeout: casovy limit generovani
                 "timeout": 10,
             }
         )
-        # - Require no stored value.
+        # - vyzaduje chybejici ulozenou hodnotu
         self.assertIsNone(config.timeout)
 
 
-# - Run only when launched directly.
+# - provede jen pri primem spusteni souboru
 if __name__ == "__main__":
-    # - Run tests when launched directly.
+    # - pri primem spusteni spusti testy
     unittest.main()

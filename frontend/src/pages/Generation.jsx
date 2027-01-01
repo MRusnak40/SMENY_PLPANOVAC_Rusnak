@@ -11,13 +11,15 @@ import {
   Notice,
   PageHeader,
   SectionTitle,
+  Select,
   Table,
 } from '../components/ui'
 
 export function GenerationPage({ data, navigate, perform, refresh, busy }) {
   const [config, setConfig] = useState({
     month: data.planning.month,
-    // Restore the last persisted run.
+    processSelection: data.job?.processSelection === 'manual' ? 'manual' : 'auto',
+    // obnovi nastaveni posledniho ulozeneho vypoctu.
     processes: data.job?.processes ?? 4,
     mode: data.job?.mode ?? 'LIMIT',
     limit: data.job?.target ?? 3,
@@ -31,7 +33,7 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
   useEffect(() => {
     if (job?.status !== 'running') return
     const timer = setInterval(() => {
-      // The application displays refresh errors; stop polling until the page is reopened.
+      // chybu obnoveni zobrazi aplikace; opakovane nacitani pocka na dalsi otevreni stranky.
       refresh().catch(() => clearInterval(timer))
     }, 1000)
     return () => clearInterval(timer)
@@ -46,10 +48,16 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
   const change = (key, value) => setConfig((c) => ({ ...c, [key]: value }))
   async function start(event) {
     event.preventDefault()
+    const { processSelection, ...parameters } = config
     if (
       await perform(
         'startGeneration',
-        { ...config, from: config.from || null, to: config.to || null },
+        {
+          ...parameters,
+          processes: processSelection === 'auto' ? null : parameters.processes,
+          from: config.from || null,
+          to: config.to || null,
+        },
         isDemo ? 'Ukázka generování spuštěna.' : 'Výpočet spuštěn.',
       )
     )
@@ -82,8 +90,8 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
       {isDemo && (
         <div className="mb-6">
           <Notice>
-            Ukázka průběhu používá předem připravené rozpisy. Skutečný
-            paralelní výpočet a ověření pravidel doplní backend.
+            Ukázka používá předem připravené rozpisy. Automatickou volbu
+            výkonu a skutečné rozdělování práce provádí pouze backend.
           </Notice>
         </div>
       )}
@@ -123,18 +131,32 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
                   }
                 />
               </Field>
-              <Field label="Počet procesů">
-                <Input
-                  required
-                  type="number"
-                  min="1"
-                  max="32"
-                  value={config.processes}
-                  onChange={(e) =>
-                    change('processes', Number(e.target.value))
-                  }
-                />
-              </Field>
+              <div className="space-y-3">
+                <Field
+                  label="Počet procesů"
+                  hint="Nepotřebné procesy čekají. Práce se přerozděluje podle zbývajících možností a požadovaných výsledků."
+                >
+                  <Select
+                    value={config.processSelection}
+                    onChange={(e) => change('processSelection', e.target.value)}
+                  >
+                    <option value="auto">Automaticky podle CPU a paměti</option>
+                    <option value="manual">Vlastní maximum procesů</option>
+                  </Select>
+                </Field>
+                {config.processSelection === 'manual' && (
+                  <Field label="Maximální počet procesů">
+                    <Input
+                      required
+                      type="number"
+                      min="1"
+                      max="32"
+                      value={config.processes}
+                      onChange={(e) => change('processes', Number(e.target.value))}
+                    />
+                  </Field>
+                )}
+              </div>
             </div>
             <div className="mt-5 grid gap-5 sm:grid-cols-2">
               <Field label="Vlastní období od (nepovinné)">
@@ -310,6 +332,10 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
           </Card>
           <div>
             <SectionTitle>Stav pracovních procesů</SectionTitle>
+            <p className="mb-4 text-sm text-muted">
+              Aktivně hledá {job.activeProcesses ?? 0} z nejvýše {job.processes}
+              {' '}procesů{job.processSelection === 'auto' ? ' · automatická volba' : ''}.
+            </p>
             <Table
               headings={['Proces', 'Stav', 'Nalezeno']}
               minWidth="min-w-[320px]"
@@ -332,6 +358,7 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
                       />
                       {{
                         running: 'Pracuje',
+                        queued: 'Čeká na práci',
                         paused: 'Pozastaven',
                         completed: 'Dokončen',
                         stopped: 'Ukončen',

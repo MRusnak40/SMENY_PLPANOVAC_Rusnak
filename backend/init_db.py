@@ -1,79 +1,84 @@
-# - Command-line argument parsing.
+# - cteni argumentu prikazove radky
 import argparse
 
-# - Project database table classes.
-# - Register all model definitions.
+# - tridy projektovych databazovych tabulek
+# - zaregistruje definice vsech modelu
 import models
-# - Project database connection and sessions.
+# - pripojeni a relace projektove databaze
 from database import Base, engine
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import create_mock_engine
 
 
 # === Method: schema_sql ===
-# Builds PostgreSQL table SQL without opening a database connection.
-# Inputs: No arguments from caller.
-# Returns: str.
+# sestavi sql pro tabulky postgresql bez otevreni databazoveho spojeni.
+# vstupy: volajici nepredava zadne argumenty
+# vraci: textova hodnota
 def schema_sql() -> str:
-    """Export PostgreSQL DDL without connecting to or changing a database."""
-    # - Collected SQL creation statements.
+    """export definic tabulek postgresql bez pripojeni k databazi a bez zmen databaze."""
+    # - shromazdene prikazy pro vytvoreni databaze
     statements = [
-        "-- Generated from backend/models.py. Review before execution.",
+        # - textova hodnota zapsana primo v kodu
+        "-- vytvoreno z backend/models.py; pred spustenim zkontroluj.",
+        # - sql zacatek spolecne transakce
         "BEGIN;",
     ]
 
     # === Method: collect ===
-    # Converts a table creation statement into SQL and saves its text.
-    # Input statement: SQL statement supplied by SQLAlchemy.
-    # Input args: Extra positional arguments from caller.
-    # Input kwargs: Extra named arguments from caller.
+    # prevede prikaz vytvoreni tabulky na sql a ulozi jeho text.
+    # vstup statement: sql prikaz dodany sqlalchemy
+    # vstup args: dalsi pozicni argumenty od volajiciho
+    # vstup kwargs: dalsi pojmenovane argumenty od volajiciho
     def collect(statement, *args, **kwargs):
-        # - Add item to this list.
-        # - str(): Convert value to text.
+        # - prida polozku do seznamu
+        # - str(): prevede hodnotu na text
         statements.append(str(statement.compile(dialect=target.dialect)).strip() + ";")
 
-    # - Destination object or log directory.
+    # - engine pouze preklada sql, neotevira spojeni
     target = create_mock_engine("postgresql+psycopg://", collect)
-    # - Create missing model tables.
+    # - vytvori chybejici tabulky modelu
     Base.metadata.create_all(target)
-    # - Return the computed result.
-    # - join(): Join rows with matching identifiers.
+    # - vrati vypocitanou hodnotu
+    # - join(): spoji texty prazdnym radkem
     return "\n\n".join([*statements, "COMMIT;", ""])
 
 
-# - Run only when launched directly.
+# - provede jen pri primem spusteni souboru
 if __name__ == "__main__":
-    # - Command-line argument reader.
+    # - zpracovatel argumentu prikazove radky
     parser = argparse.ArgumentParser(
-        # - description: Human-readable field description.
+        # - description: textovy popis pole
         description="Create missing tables or export PostgreSQL DDL."
     )
+    # - prida volbu exportu sql bez pripojeni
     parser.add_argument(
+        # - textova hodnota zapsana primo v kodu
         "--sql",
-        # - action='store_true': Requested control or exchange action.
+        # - action='store_true': pritomnost prepinace nastavi true
         action="store_true",
-        # - help: Command-line option help.
+        # - help: napoveda argumentu prikazu
         help="Print SQL only; do not connect to a database.",
     )
-    # - Parsed command-line options.
+    # - zpracovane argumenty prikazove radky
     options = parser.parse_args()
-    # - Choose SQL export without database.
+    # - zvoli export sql bez pripojeni
     if options.sql:
-        # - Show result in terminal.
+        # - vypise vysledek do terminalu
         print(schema_sql())
+    # - jinak se provede tato nahradni vetev
     else:
-        # - Create missing model tables.
-        # - bind: Database engine or connection.
+        # - vytvori chybejici tabulky modelu
+        # - bind: databazovy engine nebo pripojeni
         Base.metadata.create_all(bind=engine)
-        # - Project API configuration helpers.
+        # - pomocne funkce konfigurace api
         from config import load_config
 
-        # - Check optional test picker flag.
+        # - overi zapnuti vyberu vyvojoveho uctu
         if load_config().dev_account_picker:
-            # - Optional isolated test-password storage.
+            # - volitelne oddelene uloziste vyvojovych hesel
             from dev_login import create_table
 
-            # - Create optional test-password table.
+            # - vytvori volitelnou tabulku vyvojovych hesel
             create_table(engine)
-        # - Show result in terminal.
+        # - vypise vysledek do terminalu
         print("Table initialization completed. Existing tables are not migrated.")

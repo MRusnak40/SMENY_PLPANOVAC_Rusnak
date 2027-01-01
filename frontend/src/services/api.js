@@ -13,5 +13,5 @@ const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(
 
 const request = createHttpClient(baseUrl)
 const httpApi = createApi(request)
-// API mode never silently falls back to fixtures on a network or server error.
+// rezim api pri chybe site nebo serveru sam neprepina na umele udaje.
 export const api = isDemo ? demoApi : httpApi

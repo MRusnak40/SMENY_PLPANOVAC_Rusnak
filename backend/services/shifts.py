@@ -1,79 +1,108 @@
-"""Validated manager edits and staff exchange candidate discovery."""
+"""overene upravy vedouciho a hledani kandidatu vymeny pro zamestnance."""
+# - http chyby a obsluha weboveho rozhrani
 from fastapi import HTTPException
+# - databazove dotazy a prace s tabulkami
 from sqlalchemy import delete, select
+# - tridy zaznamu projektovych databazovych tabulek
 from models import Assignment, Employee, Schedule, Shift, User
+# - typovana schemata vstupu a odpovedi api
 from schemas import ShiftResponse, SwapCandidateResponse, ShiftUpdate
+# - databazove relace a jejich vytvareni
 from sqlalchemy.orm import Session
+# - projektove sluzby obchodnich operaci
 from services import data as shared, planning
 
 
 # === Method: update_shift ===
-# Applies assignments only when the resulting complete schedule stays valid.
-# Inputs db/shift_id/data/actor: Session, URL ID, patch, manager account.
+# prirazeni ulozi jen tehdy, pokud cely vysledny rozpis zustane platny.
+# vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
+# vstup shift_id: identifikator smeny; z adresy nebo volajici sluzby
+# vstup data: overeny vstupni model; vytvori jej router nebo volajici
+# vstup actor: prihlaseny ucet; preda jej router po overeni relace
 def update_shift(db: Session, shift_id: int, data: ShiftUpdate, actor: User) -> None:
-    # - Require an active manager account.
+    # - vyzaduje aktivni ucet vedouciho
     shared.manager(actor)
-    # - Serialize mutations before validating inputs.
+    # - pred overenim vstupu zamkne menici operace
     shared.lock_inputs(db)
-    # - Selected database record.
+    # - vybrany databazovy zaznam
     row = db.get(Shift, shift_id)
-    # - Check whether data is missing.
+    # - overi chybejici data
     if row is None:
-        # - Reject invalid operation or input.
+        # - odmitne neplatnou operaci nebo vstup
         raise HTTPException(404, "Směna nebyla nalezena.")
-    # - Selected employee identifiers.
+    # - identifikatory vybranych zamestnancu
     ids = list(map(int, data.employee_ids))
-    # - Rules matching the current date.
+    # - pravidla platna pro aktualni datum
     active = set(db.scalars(select(Employee.user_id).join(User, User.id == Employee.user_id).where(User.is_active.is_(True), User.role == "staff", Employee.user_id.in_(ids))))
+    # - odmitne neexistujici nebo neaktivni zamestnance
     if active != set(ids):
-        # - Reject invalid operation or input.
+        # - odmitne neplatnou operaci nebo vstup
         raise HTTPException(422, "Vyber aktivní existující zaměstnance.")
-    # - Execute prepared SQL statement.
+    # - provede pripraveny sql prikaz
     db.execute(delete(Assignment).where(Assignment.shift_id == shift_id))
+    # - projde id nove prirazenych zamestnancu
     for identifier in ids:
-        # - Queue record for database saving.
+        # - prida zaznam do databazove relace
         db.add(Assignment(shift_id=shift_id, employee_id=identifier, assigned_by=actor.id))
-    # - Send changes; keep transaction open.
+    # - odesle zmeny, transakci ponecha otevrenou
     db.flush()
-    # - Apply all current schedule rules.
+    # - uplatni vsechna aktualni pravidla rozpisu
     planning.validate_schedule(db, row.schedule_id)
-    # - Mark active calculation inputs stale.
+    # - oznaci vstupy aktivnich vypoctu jako zastarale
     shared.stale(db)
-    # - Commit all related changes together.
+    # - potvrdi vsechny souvisejici zmeny zaroven
     db.commit()
 
 
 # === Method: find_swap_candidates ===
-# Returns only currently valid recipient/shift pairs without exposing private rules.
-# Inputs db/shift_id/actor: Session, own shift ID, employee account.
+# vrati jen prave platne dvojice prijemcu a smen bez zverejneni soukromych pravidel.
+# vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
+# vstup shift_id: identifikator smeny; z adresy nebo volajici sluzby
+# vstup actor: prihlaseny ucet; preda jej router po overeni relace
 def find_swap_candidates(db: Session, shift_id: int, actor: User) -> list[SwapCandidateResponse]:
+    # - overeni vlastnictvi zverejnene smeny
     from dependencies import owned_published_shift
-    # - Require an active staff account.
+    # - vyzaduje aktivni ucet zamestnance
     shared.staff(actor)
+    # - overi vlastnictvi a zverejneni nabizene smeny
     owned_published_shift(db, shift_id, actor)
-    # - Comprehension: Build collection using loop.
+    # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
     people = {int(row.id): row for row in shared.employees(db) if row.active}
-    # - Prepared output for caller.
+    # - pripraveny vystup pro volajiciho
     result = []
+    # - projde cizi prirazeni jinych zverejnenych smen
     for target, assignment in db.execute(select(Shift, Assignment).join(
+            # - id: identifikator vysledneho zaznamu
             Assignment, Assignment.shift_id == Shift.id).join(Schedule, Schedule.id == Shift.schedule_id)
+            # - id: identifikator vysledneho zaznamu
             .where(Schedule.status == "published", Shift.id != shift_id, Assignment.employee_id != actor.id)
+            # - type: denni nebo nocni typ smeny
             .order_by(Shift.shift_date, Shift.type, Assignment.employee_id)):
+        # - pro prvniho kolegu pripravi samostatnou nabidkovou skupinu
         if assignment.employee_id not in people:
+            # - preskoci zbytek iterace a pokracuje dalsi polozkou
             continue
+        # - zacne chraneny blok s obsluhou chyb nebo uklidem
         try:
-            # - Validate both simulated assignment changes.
+            # - overi obe nasimulovane zmeny prirazeni
             planning.check_exchange(db, actor.id, shift_id, assignment.employee_id, target.id)
+        # - zachyti odmitnutou http operaci
         except HTTPException as error:
-            # - Check the current workflow state.
+            # - overi aktualni stav postupu
             if error.status_code != 409:
-                # - Reject invalid operation or input.
+                # - odmitne neplatnou operaci nebo vstup
                 raise
+            # - preskoci zbytek iterace a pokracuje dalsi polozkou
             continue
-        # - Selected employee identifiers.
+        # - identifikatory vybranych zamestnancu
         ids = list(db.scalars(select(Assignment.employee_id).where(Assignment.shift_id == target.id).order_by(Assignment.employee_id)))
-        # - Append one item to list.
+        # - prida jednu polozku do seznamu
         result.append(SwapCandidateResponse(employee=people[assignment.employee_id],
+                      # - shift: schema obsahujici udaje smeny
+                      # - id: identifikator vysledneho zaznamu
+                      # - date: kalendarni datum smeny
+                      # - type: denni nebo nocni typ smeny
+                      # - employee_ids: identifikatory zamestnancu dane smeny
                       shift=ShiftResponse(id=str(target.id), date=target.shift_date, type=target.type, employee_ids=list(map(str, ids)))))
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return result

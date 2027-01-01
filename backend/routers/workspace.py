@@ -1,72 +1,76 @@
-# - Inputs: FastAPI reads HTTP request data.
-# - Dependencies: FastAPI supplies sessions and users.
-# - HTTP framework and dependency helpers.
+# - vstupy: fastapi nacte data http pozadavku
+# - zavislosti: fastapi doda relaci a uzivatele
+# - webovy framework a zavislosti endpointu
 from fastapi import APIRouter
 
-# - Injected database and permission dependencies.
+# - dodane zavislosti databaze a opravneni
 from dependencies import CurrentUser, DbSession
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import PublicEmployeeResponse, WorkspaceResponse
-# - Project business operation methods.
+# - funkce projektovych obchodnich operaci
 from services import workspace as service
 
-# - HTTP route group.
-# - tags: API documentation group labels.
+# - skupina http cest
+# - tags: popisky skupin v dokumentaci api
 router = APIRouter(tags=["Workspace"])
 
 
 # === Method: workspace ===
-# Builds the workspace response and filters private data by user role.
-# Input user: User from authenticated FastAPI dependency.
-# Input db: Session from FastAPI get_db.
-# - Register this HTTP route handler.
-# - response_model: Schema checking returned JSON.
+# sestavi odpoved pracovniho prostoru a podle role odfiltruje soukroma data.
+# vstup user: uzivatel dodany prihlasovaci zavislosti fastapi
+# vstup db: databazova relace dodana zavislosti get_db
+# - zaregistruje obsluhu teto http cesty
+# - response_model: schema overujici vraceny json
 @router.get("/workspace", response_model=WorkspaceResponse)
 def workspace(user: CurrentUser, db: DbSession):
-    # - Operation output for further checks.
+    # - vysledek operace pro dalsi kontroly
     result = WorkspaceResponse.model_validate(service.get_workspace(db, user))
-    # - Check the current account role.
+    # - overi roli aktualniho uctu
     if user.role == "manager":
-        # - Operation output for further checks.
+        # - vysledek operace pro dalsi kontroly
         result = result.model_copy(
-            # - Comprehension: Build collection using loop.
+            # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
             update={"swaps": [s for s in result.swaps if s.status == "accepted"]}
         )
-    # - Check the current account role.
+    # - overi roli aktualniho uctu
     if user.role == "staff":
-        # Enforce privacy at the HTTP boundary even if a future service overfetches.
-        # - Operation output for further checks.
+        # soukromi se vynucuje i v http vrstve pro pripad, ze sluzba vrati vice udaju.
+        # - vysledek operace pro dalsi kontroly
         result = result.model_copy(
+            # - update: nove hodnoty kopirovaneho modelu
             update={
-                # - employees: Employee response records.
-                # - Comprehension: Build collection using loop.
+                # - employees: odpovedi s udaji zamestnancu
+                # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
                 "employees": [
-                    # - model_dump(): Convert model to Python dictionary.
+                    # - model_dump(): prevede model na slovnik pythonu
                     PublicEmployeeResponse.model_validate(p.model_dump())
+                    # - update: nove hodnoty kopirovaneho modelu
                     for p in result.employees
                 ],
-                # - schedules: Schedule response records.
-                # - Comprehension: Build collection using loop.
+                # - schedules: odpovedi s udaji rozpisu
+                # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
                 "schedules": [s for s in result.schedules if s.status == "published"],
-                # - requests: Employee planning requests.
-                # - Comprehension: Build collection using loop.
+                # - requests: planovaci pozadavky zamestnancu
+                # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
                 "requests": [
-                    # - str(): Convert value to text.
+                    # - str(): prevede hodnotu na text
                     r for r in result.requests if r.employee_id == str(user.id)
                 ],
-                # - swaps: Shift exchange offers.
-                # - Comprehension: Build collection using loop.
+                # - swaps: nabidky vymeny smen
+                # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
                 "swaps": [
+                    # - update: nove hodnoty kopirovaneho modelu
                     s
+                    # - update: nove hodnoty kopirovaneho modelu
                     for s in result.swaps
-                    # - str(): Convert value to text.
+                    # - str(): prevede hodnotu na text
                     if s.sender_id == str(user.id) or str(user.id) in s.recipient_ids
                 ],
-                # - settings: Shared planning configuration.
+                # - settings: sdilene nastaveni planovani
                 "settings": None,
-                # - job: Current generation job.
+                # - job: aktualni uloha generovani
                 "job": None,
             }
         )
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return result

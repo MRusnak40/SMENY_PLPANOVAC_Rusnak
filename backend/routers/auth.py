@@ -1,217 +1,242 @@
-# - Inputs: FastAPI reads HTTP request data.
-# - Dependencies: FastAPI supplies sessions and users.
-# - URL parsing helpers.
+# - vstupy: fastapi nacte data http pozadavku
+# - zavislosti: fastapi doda relaci a uzivatele
+# - rozebrani webove adresy
 from urllib.parse import urlsplit
 
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi import APIRouter, HTTPException, Request, Response
-# - Injected database and permission dependencies.
+# - dodane zavislosti databaze a opravneni
 from dependencies import Config, CsrfHeader, CurrentUser, DbSession
-# - Optional isolated test-password storage.
+# - volitelne oddelene uloziste vyvojovych hesel
 from dev_login import account_rows, remember_password
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import LoginAccountsResponse, LoginRequest, UserResponse
-# - Project authentication and session helpers.
+# - pomocne funkce prihlaseni a relaci
 from security import (
+    # - overeni emailu, hesla a aktivniho uctu
     authenticate_user,
+    # - ukonceni prihlaseni a zruseni cookie
     end_session,
+    # - obnoveni jednorazovou vymenou tokenu
     refresh_session,
+    # - zalozeni a ulozeni prihlasovaci relace
     start_session,
+    # - prevod uctu na verejnou odpoved api
     user_response,
 )
 
-# - HTTP route group.
-# - prefix='/auth': Shared route URL prefix.
-# - tags: API documentation group labels.
+# - skupina http cest
+# - prefix='/auth': spolecny zacatek adres skupiny cest
+# - tags: popisky skupin v dokumentaci api
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 # === Method: login_accounts ===
-# Returns test accounts only when the picker and request origin allow it.
-# Input request: HTTP request supplied by FastAPI.
-# Input db: Session from FastAPI get_db.
-# Input config: Settings from dependency or caller.
-# - Register this HTTP route handler.
-# - response_model: Schema checking returned JSON.
+# vrati vyvojove ucty jen pri povolenem vyberu a puvodu pozadavku.
+# vstup request: http pozadavek dodany fastapi
+# vstup db: databazova relace dodana zavislosti get_db
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# - zaregistruje obsluhu teto http cesty
+# - response_model: schema overujici vraceny json
 @router.get("/accounts", response_model=LoginAccountsResponse)
 def login_accounts(request: Request, db: DbSession, config: Config):
-    # - Check optional test picker flag.
+    # - overi zapnuti vyberu vyvojoveho uctu
     if not config.dev_account_picker:
-        # - Return named response data.
+        # - vrati odpoved jako slovnik
         return {"enabled": False, "accounts": []}
-    # - Page origin from request headers.
+    # - puvodni stranka z hlavicky pozadavku
     origin = request.headers.get("origin")
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if origin is None:
-        # - Handle expected operation failures.
+        # - zachyti ocekavane chyby operace
         try:
-            # - Parsed fallback Referer header.
+            # - rozebrana zalozni hlavicka referer
             referrer = urlsplit(request.headers.get("referer", ""))
-            # - Page origin from request headers.
+            # - puvodni stranka z hlavicky pozadavku
             origin = f"{referrer.scheme}://{referrer.netloc}"
-        # - Handle invalid value or format.
+        # - zachyti neplatnou hodnotu nebo format
         except ValueError:
-            # - Page origin from request headers.
+            # - puvodni stranka z hlavicky pozadavku
             origin = None
-    # - Reject untrusted request page origin.
+    # - odmitne nepovoleny puvod pozadavku
     if origin not in config.allowed_origins:
-        # - Reject forbidden user action.
+        # - odmitne akci bez opravneni
         raise HTTPException(403, "Požadavek nemá důvěryhodný původ.")
-    # - Return named response data.
+    # - vrati odpoved jako slovnik
     return {
-        # - enabled: Rule activation or suspension.
+        # - enabled: zapnuti nebo docasne vypnuti pravidla
         "enabled": True,
-        # - Comprehension: Build collection using loop.
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         "accounts": [
+            # - slovnik s pojmenovanymi hodnotami
             {
-                # - id: Record identifier.
-                # - str(): Convert value to text.
+                # - id: identifikator zaznamu
+                # - str(): prevede hodnotu na text
                 "id": str(row.id),
-                # - name: Display name.
+                # - name: zobrazovane jmeno
                 "name": row.full_name,
-                # - email: Account email address.
+                # - email: emailova adresa uctu
                 "email": row.email,
-                # - role: Account permission role.
+                # - role: role urcujici opravneni uctu
                 "role": "admin" if row.role == "manager" else "staff",
-                # - active: Account activation flag.
+                # - active: priznak aktivniho uctu
                 "active": row.is_active,
-                # - password: Submitted account password.
+                # - password: odeslane heslo k uctu
                 "password": row.password,
             }
+            # - cyklus dodava dalsi polozku vytvarene kolekce
             for row in account_rows(db)
         ],
     }
 
 
 # === Method: save_test_password ===
-# Verifies credentials before saving an optional readable test copy.
-# Input data: Validated input from caller or FastAPI.
-# Input request: HTTP request supplied by FastAPI.
-# Input db: Session from FastAPI get_db.
-# Input config: Settings from dependency or caller.
-# - Register this HTTP route handler.
-# - status_code=204: HTTP response status code.
+# pred ulozenim volitelne citelne vyvojove kopie overi heslo.
+# vstup data: overeny vstup od volajiciho nebo fastapi
+# vstup request: http pozadavek dodany fastapi
+# vstup db: databazova relace dodana zavislosti get_db
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# - zaregistruje obsluhu teto http cesty
+# - status_code=204: stavovy kod http odpovedi
 @router.post("/accounts/password", status_code=204)
 def save_test_password(
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     data: LoginRequest, request: Request, db: DbSession, config: Config
 ):
-    # - Check optional test picker flag.
+    # - overi zapnuti vyberu vyvojoveho uctu
     if not config.dev_account_picker:
-        # - Report missing requested record.
+        # - ohlasi chybejici pozadovany zaznam
         raise HTTPException(404, "Testovací panel je vypnutý.")
-    # - Lookup key for current operation.
+    # - vyhledavaci klic aktualni operace
     key = (
+        # - textova hodnota zapsana primo v kodu
         request.client.host if request.client else "unknown",
-        # - str(): Convert value to text.
+        # - str(): prevede hodnotu na text
         str(data.email).lower(),
     )
+    # - overi cetnost pokusu pred prihlasenim
     request.app.state.login_throttle.check(key)
-    # - Account loaded or being created.
-    # - str(): Convert value to text.
-    # - get_secret_value(): Read protected password field text.
+    # - nacteny nebo nove vytvareny ucet
+    # - str(): prevede hodnotu na text
+    # - get_secret_value(): nacte text chraneneho pole hesla
     user = authenticate_user(db, str(data.email), data.password.get_secret_value())
-    # - Save verified test password copy.
-    # - get_secret_value(): Read protected password field text.
+    # - ulozi overenou vyvojovou kopii hesla
+    # - get_secret_value(): nacte text chraneneho pole hesla
     remember_password(db, user, data.password.get_secret_value())
-    # - Save the whole database transaction.
+    # - potvrdi celou databazovou transakci
     db.commit()
+    # - po uspechu vymaze historii neuspechu
     request.app.state.login_throttle.reset(key)
-    # - Return the computed result.
-    # - status_code=204: HTTP response status code.
+    # - vrati vypocitanou hodnotu
+    # - status_code=204: stavovy kod http odpovedi
     return Response(status_code=204)
 
 
 # === Method: login ===
-# Checks credentials, starts a session, and returns the signed-in account.
-# Input data: Validated input from caller or FastAPI.
-# Input request: HTTP request supplied by FastAPI.
-# Input response: Response from caller or FastAPI.
-# Input db: Session from FastAPI get_db.
-# Input config: Settings from dependency or caller.
-# - Register this HTTP route handler.
-# - response_model: Schema checking returned JSON.
+# overi prihlasovaci udaje, zalozi relaci a vrati prihlaseny ucet.
+# vstup data: overeny vstup od volajiciho nebo fastapi
+# vstup request: http pozadavek dodany fastapi
+# vstup response: odpoved od volajiciho nebo fastapi
+# vstup db: databazova relace dodana zavislosti get_db
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# - zaregistruje obsluhu teto http cesty
+# - response_model: schema overujici vraceny json
 @router.post("/login", response_model=UserResponse)
 def login(
+    # - data: overeny vstupni model; vytvori jej router nebo volajici
     data: LoginRequest,
+    # - request: http pozadavek; doda fastapi pri zpracovani volani
     request: Request,
+    # - response: http odpoved; preda ji volajici nebo fastapi
     response: Response,
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     db: DbSession,
+    # - config: nastaveni api; pochazi ze zavislosti nebo volajici funkce
     config: Config,
 ):
-    # - Lookup key for current operation.
+    # - vyhledavaci klic aktualni operace
     key = (
+        # - textova hodnota zapsana primo v kodu
         request.client.host if request.client else "unknown",
-        # - str(): Convert value to text.
+        # - str(): prevede hodnotu na text
         str(data.email).lower(),
     )
+    # - overi cetnost pokusu pred overenim hesla
     request.app.state.login_throttle.check(key)
-    # - Account loaded or being created.
-    # - str(): Convert value to text.
-    # - get_secret_value(): Read protected password field text.
+    # - nacteny nebo nove vytvareny ucet
+    # - str(): prevede hodnotu na text
+    # - get_secret_value(): nacte text chraneneho pole hesla
     user = authenticate_user(db, str(data.email), data.password.get_secret_value())
-    # - Operation output for further checks.
+    # - vysledek operace pro dalsi kontroly
     result = user_response(db, user)
-    # - Check optional test picker flag.
+    # - overi zapnuti vyberu vyvojoveho uctu
     if config.dev_account_picker:
-        # - Save verified test password copy.
-        # - get_secret_value(): Read protected password field text.
+        # - ulozi overenou vyvojovou kopii hesla
+        # - get_secret_value(): nacte text chraneneho pole hesla
         remember_password(db, user, data.password.get_secret_value())
-    # - Create and save authenticated session.
+    # - vytvori a ulozi overenou relaci
     start_session(db, request, response, user, config)
+    # - po uspechu vymaze historii neuspechu
     request.app.state.login_throttle.reset(key)
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return result
 
 
 # === Method: current_account ===
-# Returns the account represented by the checked authentication session.
-# Input user: User from authenticated FastAPI dependency.
-# Input db: Session from FastAPI get_db.
-# - Register this HTTP route handler.
-# - response_model: Schema checking returned JSON.
+# vrati ucet odpovidajici overene prihlasovaci relaci.
+# vstup user: uzivatel dodany prihlasovaci zavislosti fastapi
+# vstup db: databazova relace dodana zavislosti get_db
+# - zaregistruje obsluhu teto http cesty
+# - response_model: schema overujici vraceny json
 @router.get("/me", response_model=UserResponse)
 def current_account(user: CurrentUser, db: DbSession):
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return user_response(db, user)
 
 
 # === Method: refresh ===
-# Passes the refresh request to the session security method.
-# Input request: HTTP request supplied by FastAPI.
-# Input response: Response from caller or FastAPI.
-# Input db: Session from FastAPI get_db.
-# Input config: Settings from dependency or caller.
-# Input csrf_token: Token from X-CSRF-Token request header.
-# - Register this HTTP route handler.
-# - response_model: Schema checking returned JSON.
+# preda obnovovaci pozadavek bezpecnostni funkci spravy relace.
+# vstup request: http pozadavek dodany fastapi
+# vstup response: odpoved od volajiciho nebo fastapi
+# vstup db: databazova relace dodana zavislosti get_db
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vstup csrf_token: token z hlavicky x-csrf-token pozadavku
+# - zaregistruje obsluhu teto http cesty
+# - response_model: schema overujici vraceny json
 @router.post("/refresh", response_model=UserResponse)
 def refresh(
+    # - request: http pozadavek; doda fastapi pri zpracovani volani
     request: Request,
+    # - response: http odpoved; preda ji volajici nebo fastapi
     response: Response,
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     db: DbSession,
+    # - config: nastaveni api; pochazi ze zavislosti nebo volajici funkce
     config: Config,
+    # - csrf_token: ochranny token z hlavicky pozadavku x-csrf-token
     csrf_token: CsrfHeader = None,
 ):
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return refresh_session(db, request, response, config, csrf_token)
 
 
 # === Method: logout ===
-# Ends the login session and returns an empty success response.
-# Input request: HTTP request supplied by FastAPI.
-# Input db: Session from FastAPI get_db.
-# Input config: Settings from dependency or caller.
-# Input csrf_token: Token from X-CSRF-Token request header.
-# - Register this HTTP route handler.
-# - status_code=204: HTTP response status code.
+# ukonci prihlasovaci relaci a vrati prazdnou uspesnou odpoved.
+# vstup request: http pozadavek dodany fastapi
+# vstup db: databazova relace dodana zavislosti get_db
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vstup csrf_token: token z hlavicky x-csrf-token pozadavku
+# - zaregistruje obsluhu teto http cesty
+# - status_code=204: stavovy kod http odpovedi
 @router.post("/logout", status_code=204)
 def logout(
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     request: Request, db: DbSession, config: Config, csrf_token: CsrfHeader = None
 ):
-    # - HTTP response from request.
-    # - status_code=204: HTTP response status code.
+    # - http odpoved na pozadavek
+    # - status_code=204: stavovy kod http odpovedi
     response = Response(status_code=204)
-    # - End the current login session.
+    # - ukonci aktualni prihlasovaci relaci
     end_session(db, request, response, config, csrf_token)
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return response

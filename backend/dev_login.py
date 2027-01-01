@@ -1,147 +1,177 @@
-"""Optional test-login copies, isolated from the normal authentication schema.
+"""volitelne kopie vyvojovych hesel oddelene od bezneho prihlasovani.
 
-Authentication always uses users.password_hash. Disable DEV_ACCOUNT_PICKER and
-run `python dev_login.py --purge` to remove every readable test password.
-"""
+prihlasovani vzdy overuje otisk hesla uctu. pro odstraneni vsech citelnych
+vyvojovych hesel vypni vyber vyvojoveho uctu a spust `python dev_login.py --purge`."""
 
-# - Command-line argument parsing.
+# - cteni argumentu prikazove radky
 import argparse
 
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import (
+    # - definice jednoho databazoveho sloupce
     Column,
+    # - odkaz na klic jine tabulky
     ForeignKey,
+    # - databazovy typ celeho cisla
     Integer,
+    # - sdilena evidence definic tabulek
     MetaData,
+    # - databazovy typ textu
     String,
+    # - definice databazove tabulky
     Table,
+    # - sestaveni prikazu vlozeni do databaze
     insert,
+    # - sestaveni dotazu na databazove zaznamy
     select,
+    # - sestaveni prikazu zmeny ulozenych zaznamu
     update,
 )
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.orm import Session
 
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import User
 
-# Separate metadata keeps this optional table out of the production schema export.
-# - Separate optional password-copy table.
+# samostatna metadata drzi volitelnou tabulku mimo export produkcniho schematu.
+# - samostatna volitelna tabulka kopii hesel
 test_credentials = Table(
+    # - textova hodnota zapsana primo v kodu
     "dev_login_credentials",
+    # - sdilena evidence definic tabulek
     MetaData(),
+    # - definice jednoho databazoveho sloupce
     Column(
+        # - nazev sloupce definovaneho v databazi
         "user_id",
+        # - databazovy typ celeho cisla
         Integer,
-        # - ondelete='CASCADE': Linked-record deletion behavior.
+        # - ondelete='cascade': chovani pri smazani propojeneho zaznamu
         ForeignKey(User.__table__.c.id, ondelete="CASCADE"),
-        # - primary_key=True: Column identifies its record.
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
         primary_key=True,
     ),
-    # - nullable=False: Reject database NULL.
+    # - nullable=false: nepovoli databazovou hodnotu null
     Column("password", String(1024), nullable=False),
-    # - nullable=False: Reject database NULL.
+    # - nullable=false: nepovoli databazovou hodnotu null
     Column("source_password_hash", String(255), nullable=False),
 )
 
 
 # === Method: create_table ===
-# Creates the optional test-password table if it is missing.
-# Input bind: Engine or connection from caller.
-# Returns: None.
+# vytvori volitelnou tabulku vyvojovych hesel, pokud dosud neexistuje.
+# vstup bind: databazovy engine nebo pripojeni od volajiciho
+# vraci: zadna navratova hodnota
 def create_table(bind) -> None:
-    # - checkfirst=True: Skip existing table operation.
+    # - checkfirst=true: preskoci operaci pro existujici tabulku
     test_credentials.create(bind, checkfirst=True)
 
 
 # === Method: remember_password ===
-# Stores a verified password copy for the optional test account picker.
-# Input db: Open session passed by caller.
-# Input user: Account object passed by caller.
-# Input password: Submitted password from caller.
-# Returns: None.
+# ulozi kopii overeneho hesla pro volitelny vyber vyvojoveho uctu.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup user: objekt uctu predany volajicim
+# vstup password: odeslane heslo od volajiciho
+# vraci: zadna navratova hodnota
 def remember_password(db: Session, user: User, password: str) -> None:
-    # Call only after ordinary password verification, while holding the user lock.
-    # - Values prepared for storage.
+    # vola se az po overeni bezneho hesla a pri zamknutem zaznamu uzivatele.
+    # - hodnoty pripravene k ulozeni
     values = {"password": password, "source_password_hash": user.password_hash}
-    # - scalar(): Read one scalar query result.
+    # - scalar(): nacte jednu hodnotu dotazu
     existing = db.scalar(
-        # - where(): Keep rows matching these conditions.
+        # - where(): ponecha radky splnujici podminky
         select(test_credentials.c.user_id).where(test_credentials.c.user_id == user.id)
     )
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if existing is None:
-        # - Run the prepared SQL statement.
-        # - user_id: Linked account identifier.
-        # - **: Pass dictionary as named arguments.
+        # - provede pripraveny sql prikaz
+        # - user_id: identifikator propojeneho uctu
+        # - **: rozbali slovnik na pojmenovane argumenty
         db.execute(insert(test_credentials).values(user_id=user.id, **values))
+    # - jinak se provede tato nahradni vetev
     else:
-        # - Run the prepared SQL statement.
+        # - provede pripraveny sql prikaz
         db.execute(
-            # - where(): Keep rows matching these conditions.
+            # - where(): ponecha radky splnujici podminky
             update(test_credentials)
+            # - id: identifikator vysledneho zaznamu
             .where(test_credentials.c.user_id == user.id)
-            # - **: Pass dictionary as named arguments.
+            # - **: rozbali slovnik na pojmenovane argumenty
             .values(**values)
         )
 
 
 # === Method: account_rows ===
-# Loads accounts and password copies that match the current password hash.
-# Input db: Open session passed by caller.
+# nacte ucty a kopie hesel odpovidajici aktualnimu otisku hesla.
+# vstup db: otevrena databazova relace od volajiciho
 def account_rows(db: Session):
-    # A copy from an earlier password stops being offered after a password change.
-    # - Run the prepared SQL statement.
+    # po zmene hesla se prestane nabizet jeho stara kopie.
+    # - provede pripraveny sql prikaz
     return db.execute(
-        # - order_by(): Sort rows by these fields.
-        # - outerjoin(): Keep rows without optional matches.
+        # - order_by(): seradi radky podle uvedenych poli
+        # - outerjoin(): ponecha i radky bez propojeneho zaznamu
         select(
+            # - id: identifikator vysledneho zaznamu
             User.id,
+            # - cele jmeno z databazoveho uctu
             User.full_name,
+            # - email: emailova adresa uctu
             User.email,
+            # - opravneni z databazoveho uctu
             User.role,
+            # - is_active: priznak povoleneho uctu
             User.is_active,
+            # - password: testovaci puvodni heslo
             test_credentials.c.password,
         )
+        # - ponecha i zaznamy bez nalezeneho propojeni
         .outerjoin(
+            # - volitelna tabulka vyvojovych kopii hesel
             test_credentials,
+            # - id: identifikator vysledneho zaznamu
             (test_credentials.c.user_id == User.id)
+            # - password_hash: otisk hesla misto puvodniho textu
             & (test_credentials.c.source_password_hash == User.password_hash),
         )
+        # - id: identifikator vysledneho zaznamu
         .order_by(User.role, User.full_name, User.id)
     )
 
 
 # === Method: purge ===
-# Drops the optional password-copy table and keeps normal accounts.
-# Input bind: Engine or connection from caller.
-# Returns: None.
+# odstrani volitelnou tabulku kopii hesel a zachova bezne ucty.
+# vstup bind: databazovy engine nebo pripojeni od volajiciho
+# vraci: zadna navratova hodnota
 def purge(bind) -> None:
-    # - checkfirst=True: Skip existing table operation.
+    # - checkfirst=true: preskoci operaci pro existujici tabulku
     test_credentials.drop(bind, checkfirst=True)
 
 
-# - Run only when launched directly.
+# - provede jen pri primem spusteni souboru
 if __name__ == "__main__":
-    # - Project API configuration helpers.
+    # - pomocne funkce konfigurace api
     from config import load_config
-    # - Project database connection and sessions.
+    # - pripojeni a relace projektove databaze
     from database import engine
 
-    # - Command-line argument reader.
+    # - zpracovatel argumentu prikazove radky
     parser = argparse.ArgumentParser(
-        # - description: Human-readable field description.
+        # - description: textovy popis pole
         description="Remove the optional test-password table; preserve users and hashes."
     )
-    # - action='store_true': Requested control or exchange action.
-    # - required=True: Require this command-line option.
+    # - action='store_true': pritomnost prepinace nastavi true
+    # - required=true: tento argument prikazu je povinny
     parser.add_argument("--purge", action="store_true", required=True)
+    # - nacte a overi argumenty prikazu
     parser.parse_args()
-    # - Check optional test picker flag.
+    # - overi zapnuti vyberu vyvojoveho uctu
     if load_config().dev_account_picker:
+        # - ukonci prikaz s navodem na vypnuti vyberu
         parser.error(
+            # - textova hodnota zapsana primo v kodu
             "Disable DEV_ACCOUNT_PICKER and restart the backend before purging."
         )
+    # - odstrani pouze volitelnou tabulku vyvojovych hesel
     purge(engine)
-    # - Show result in terminal.
+    # - vypise vysledek do terminalu
     print("Readable test-password copies removed. Normal accounts are unchanged.")

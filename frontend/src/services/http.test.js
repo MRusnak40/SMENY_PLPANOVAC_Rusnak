@@ -81,7 +81,7 @@ test('concurrent 401 responses share a single pending refresh', async () => {
   })
   const request = createHttpClient('/api')
   const requests = [request('/workspace'), request('/auth/me')]
-  // Allow both initial responses to enter the shared refresh.
+  // umozni obema prvnim odpovedim vyvolat spolecne obnoveni.
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(refreshing, 1)
   releaseRefresh()

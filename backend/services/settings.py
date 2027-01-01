@@ -1,59 +1,66 @@
-"""Stored global settings and affected-input tracking."""
-# - Inputs: Supplied by calling router.
+"""ulozene globalni nastaveni a sledovani ovlivnenych vstupu."""
+# - vstupy: hodnota dodana volajicim routerem
 
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.orm import Session
 
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import User
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import SettingsPayload
+# - databazove dotazy a prace s tabulkami
 from sqlalchemy import delete
+# - tridy zaznamu projektovych databazovych tabulek
 from models import Settings, CoverageProfile
+# - projektove sluzby obchodnich operaci
 from services import data as shared
 
 
 # === Method: save_settings ===
-# saves validated staffing, limits, and other planning settings.
-# Input db: Open session passed by caller.
-# Input data: Validated input from caller or FastAPI.
-# Input actor: Authenticated account from calling router.
-# Returns: None.
+# ulozi overene obsazeni, limity a dalsi nastaveni planovani.
+# vstup db: otevrena databazova relace od volajiciho
+# vstup data: overeny vstup od volajiciho nebo fastapi
+# vstup actor: prihlaseny ucet od volajiciho routeru
+# vraci: zadna navratova hodnota
 def save_settings(db: Session, data: SettingsPayload, actor: User) -> None:
-    """Upsert singleton Settings(id=1), resolving qualification name to its FK.
+    """vytvori nebo upravi jediny zaznam nastaveni s id 1 a dohleda id kvalifikace.
 
-    Save the 25 form fields and mark running AND paused jobs stale without
-    modifying their input snapshots. Preserve existing period cutoff dates;
-    changed offsets apply to new periods. Commit the operation atomically.
-    """
-    # - Apply validated business operation.
+        ulozi pole formulare a oznaci bezici i pozastavene vypocty za zastarale
+        bez zmeny jejich vstupnich snimku. existujici data uzaverek ponecha;
+        nova hodnota odstupu plati pro nova obdobi. zmeny potvrdi zaroven."""
+    # - provede overenou operaci sluzby
     shared.manager(actor)
-    # - Serialize mutations before validating inputs.
+    # - pred overenim vstupu zamkne menici operace
     shared.lock_inputs(db)
-    # - Reject conflicting overlapping limit rules.
+    # - odmitne rozporna prekryvajici se pravidla limitu
     shared.check_rules(data.limit_rules, True)
-    # - Validated values for persistence.
+    # - overene hodnoty pripravene k ulozeni
     values = data.model_dump(exclude={"qualification", "coverage_profiles", "limit_rules"})
-    # - Selected database record.
+    # - vybrany databazovy zaznam
     row = db.get(Settings, 1)
-    # - Check whether data is missing.
+    # - overi chybejici data
     if row is None:
-        # - Selected database record.
+        # - vybrany databazovy zaznam
         row = Settings(id=1)
-        # - Queue record for database saving.
+        # - prida zaznam do databazove relace
         db.add(row)
+    # - projde nazvy a hodnoty zakladniho nastaveni
     for key, value in values.items():
+        # - ulozi hodnotu nastaveni pod danym nazvem
         setattr(row, key, value)
+    # - prevede nazev kvalifikace na databazovy identifikator
     row.qualification_id = shared.qualification_id(db, data.qualification)
-    # - Execute prepared SQL statement.
+    # - provede pripraveny sql prikaz
     db.execute(delete(CoverageProfile))
+    # - projde zadane pokrocile profily obsazeni
     for profile in data.coverage_profiles:
-        # - Queue record for database saving.
+        # - prida zaznam do databazove relace
         db.add(CoverageProfile(**profile.model_dump(exclude={"qualification"}),
+                              # - qualification_id: odkaz na ulozenou kvalifikaci
                               qualification_id=shared.qualification_id(db, profile.qualification)))
-    # - Replace validated stored limit rules.
+    # - nahradi overena ulozena pravidla limitu
     shared.replace_limits(db, data.limit_rules)
-    # - Existing period deadlines stay unchanged.
+    # - uzaverky existujicich obdobi zustavaji zachovane.
     shared.stale(db)
-    # - Commit all related changes together.
+    # - potvrdi vsechny souvisejici zmeny zaroven
     db.commit()

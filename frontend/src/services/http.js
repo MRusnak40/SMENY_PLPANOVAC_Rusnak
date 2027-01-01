@@ -64,14 +64,14 @@ export function createHttpClient(baseUrl) {
 
   async function renew(sentCsrf) {
     if (refreshPromise) return refreshPromise
-    // A changed CSRF cookie means another request/tab already rotated the pair.
+    // zmenena csrf cookie znamena, ze dvojici tokenu uz obnovil jiny pozadavek nebo karta.
     if (csrfToken() !== sentCsrf) return
     const rotate = async () => {
       if (csrfToken() !== sentCsrf) return
       const response = await send('/auth/refresh', { method: 'POST' })
       if (!response.ok) throw failure(response)
     }
-    // Web Locks coordinate refresh across tabs sharing these cookies.
+    // webove zamky ridi obnoveni mezi kartami sdilejicimi stejne cookie.
     refreshPromise = navigator.locks
       ? navigator.locks.request('shift-auth-refresh', rotate)
       : rotate()

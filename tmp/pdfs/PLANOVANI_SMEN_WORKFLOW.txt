@@ -1,0 +1,77 @@
+--- PAGE 1 ---
+Workflow plánování směn
+                                                                              Přihlásit se
+Dostupné akce podle role
+
+
+
+
+                          Personál                                                                Vedení
+
+
+
+     Profil a období                                                 Správa personálu
+
+                 Zobrazit profesi                      Zobrazit kvalifikace                                  Přidat zaměstnance                    Vytvořit přístup                   Upravit zaměstnance
+
+                                                                                                Deaktivovat zaměstnance            Odebrat zaměstnance                  Nastavit profesi
+                 Zobrazit období                      Zobrazit uzávěrku
+                                                                                                           Zobrazit profily                       Přidat kvalifikaci                 Odebrat kvalifikaci
+              Nahlásit vlastní chybu
+
+
+                                                                Požadavky a období
+     Vlastní požadavky
+                                                                                                        Zobrazit požadavky                  Upravit požadavky                   Zobrazit dovolené
+           Zobrazit vlastní požadavky               Zadat dostupnost                                                                                                         Upravit dovolené                    Vybrat období                     Nastavit uzávěrku
+
+             Zadat nedostupnost                  Zadat dovolenou
+
+               Nastavit opakování                Zadat časovou výjimku                  Interní nastavení
+
+                Povolit denní směny                     Povolit noční směny                              Nastavit denní obsazení             Nastavit noční obsazení           Nastavit víkendové obsazení
+
+                                                                                                      Nastavit všední obsazení            Nastavit profesní minima           Nastavit kvalifikační minima
+                 Preferovat dny                     Preferovat typ směny
+                                                                                                        Nastavit limity služeb              Nastavit směnová minima              Nastavit limity hodin
+            Upravit vlastní požadavky                Odeslat požadavky
+                                                                                                     Nastavit individuální limity          Nastavit individuální výjimky         Nastavit zákazy spolupráce
+
+                                                                                                    Nastavit povinnou spolupráci          Nastavit časové podmínky            Nastavit časové výjimky
+    Zveřejněný kalendář
+                                                                                             Zakázat dvojité směny              Zakázat noční→denní             Omezit souvislou práci
+
+            Zobrazit vlastní kalendář              Zobrazit zveřejněný rozpis                         Omezit noční série             Zapnout/vypnout odpočinek           Nastavit délku odpočinku
+
+                Rozkliknout den                    Zobrazit denní směny
+                                                                  Generování rozpisu
+              Zobrazit noční směny                 Zobrazit jména kolegů
+
+                                                                                                          Nastavit procesy                         Zvolit režim                    Nastavit limit výsledků
+               Exportovat rozpis
+                                                                                                        Nastavit časový limit                    Spustit výpočet                    Pozastavit výpočet
+
+                                                                                                Pokračovat ve výpočtu               Restartovat výpočet                 Upravit konfiguraci
+   Výměna směn
+                                                                                                     Sledovat průběh                   Sledovat procesy                 Zobrazit počet rozpisů
+           Rozkliknout vlastní směnu                   Zahájit výměnu                                                                                                        Zobrazit upozornění                    Zobrazit chyby                 Zobrazit důvod ukončení
+
+                 Najít vhodné kolegy                  Zobrazit platné výměny                              Ukončit aplikaci
+
+               Vybrat kandidáty                 Vybrat všechny kandidáty
+                                                                 Správa rozpisu
+                Odeslat žádost                    Zobrazit přijaté žádosti
+
+                                                                                                     Zobrazit nalezené rozpisy                 Vybrat rozpis                         Přidat směnu
+                 Přijmout žádost                    Odmítnout žádost
+                                                                                               Odebrat směnu                      Upravit směnu                       Schválit rozpis
+                Zrušit vlastní žádost                   Zobrazit stav žádosti
+                                                                                                              Zveřejnit rozpis                    Zobrazit kalendáře                   Rozkliknout den
+            Zobrazit změněné směny                                                                                                       Zobrazit denní směny                Zobrazit noční směny               Zobrazit jména kolegů
+
+                                                                                                    Exportovat rozpis             Zobrazit uskutečněné výměny
+
+
+
+
+Obě role: Odhlásit se                                                                                                                                                                    Přehled uživatelských akcí | Projekt PV

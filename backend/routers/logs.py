@@ -1,107 +1,107 @@
-# - Inputs: FastAPI reads HTTP request data.
-# - Dependencies: FastAPI supplies sessions and users.
-# - Filesystem path objects.
+# - vstupy: fastapi nacte data http pozadavku
+# - zavislosti: fastapi doda relaci a uzivatele
+# - objekty cest k souborum
 from pathlib import Path
-# - Type hints and validation metadata.
+# - typove napovedy a metadata validace
 from typing import Annotated
 
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi import APIRouter, HTTPException, Query
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi.responses import FileResponse
-# - Input validation and schema helpers.
+# - pomocne funkce validace a schemat
 from pydantic import BaseModel
 
-# - Injected database and permission dependencies.
+# - dodane zavislosti databaze a opravneni
 from dependencies import ManagerUser
-# - Limited log file reading helpers.
+# - pomocne funkce omezeneho cteni logu
 from log_reader import read_log_tail
-# - Shared persistent logging setup.
+# - sdilene nastaveni trvalych logu
 from logging_config import log_directory
 
-# - HTTP route group.
-# - tags: API documentation group labels.
+# - skupina http cest
+# - tags: popisky skupin v dokumentaci api
 router = APIRouter(tags=["Logs"])
-# - Static log viewer assets directory.
-# - Read and validate URL identifier.
+# - slozka statickych souboru prohlizece logu
+# - nacte a overi identifikator z adresy
 WEB = Path(__file__).resolve().parents[1] / "web" / "logs"
 
 
 # === Class: LogEntry ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class LogEntry(BaseModel):
-    # - Source log filename.
+    # - nazev zdrojoveho souboru logu
     file: str
-    # - Displayed log record text.
+    # - zobrazovany text zaznamu logu
     text: str
 
 
 # === Class: LogTail ===
-# Defines typed fields that Pydantic reads and validates.
+# urcuje typy poli, ktera pydantic nacte a overi.
 class LogTail(BaseModel):
-    # - Collected attempts or log records.
+    # - shromazdene pokusy nebo zaznamy logu
     entries: list[LogEntry]
-    # - Number of inspected files.
+    # - pocet prohlednutych souboru
     files: int
-    # - Whether some output was omitted.
+    # - priznak vynechane casti vystupu
     truncated: bool
-    # - Count of unreadable log files.
+    # - pocet necitelnych souboru logu
     unavailable: int
 
 
 # === Method: logs_page ===
-# Returns the log viewer page without private log records.
-# Inputs: No arguments from caller.
-# - Register this HTTP route handler.
-# - include_in_schema=False: Include route in API docs.
+# vrati stranku prohlizece logu bez soukromych zaznamu.
+# vstupy: volajici nepredava zadne argumenty
+# - zaregistruje obsluhu teto http cesty
+# - include_in_schema=false: zahrne cestu do dokumentace api
 @router.get("/logs", include_in_schema=False)
 def logs_page():
-    # The shell contains no log data; authentication is enforced by /api/logs.
-    # - Return the computed result.
-    # - media_type='text/html': Returned file content type.
+    # stranka sama neobsahuje data logu; prihlaseni vynucuje cesta /api/logs.
+    # - vrati vypocitanou hodnotu
+    # - media_type='text/html': typ vraceneho obsahu souboru
     return FileResponse(WEB / "index.html", media_type="text/html")
 
 
 # === Method: logs_script ===
-# Returns the JavaScript file used by the log viewer.
-# Inputs: No arguments from caller.
-# - Register this HTTP route handler.
-# - include_in_schema=False: Include route in API docs.
+# vrati soubor javascriptu prohlizece logu.
+# vstupy: volajici nepredava zadne argumenty
+# - zaregistruje obsluhu teto http cesty
+# - include_in_schema=false: zahrne cestu do dokumentace api
 @router.get("/logs/assets/app.mjs", include_in_schema=False)
 def logs_script():
-    # - Return the computed result.
-    # - media_type='text/javascript': Returned file content type.
+    # - vrati vypocitanou hodnotu
+    # - media_type='text/javascript': typ vraceneho obsahu souboru
     return FileResponse(WEB / "app.mjs", media_type="text/javascript")
 
 
 # === Method: logs_style ===
-# Returns the CSS file used by the log viewer.
-# Inputs: No arguments from caller.
-# - Register this HTTP route handler.
-# - include_in_schema=False: Include route in API docs.
+# vrati soubor stylu prohlizece logu.
+# vstupy: volajici nepredava zadne argumenty
+# - zaregistruje obsluhu teto http cesty
+# - include_in_schema=false: zahrne cestu do dokumentace api
 @router.get("/logs/assets/style.css", include_in_schema=False)
 def logs_style():
-    # - Return the computed result.
-    # - media_type='text/css': Returned file content type.
+    # - vrati vypocitanou hodnotu
+    # - media_type='text/css': typ vraceneho obsahu souboru
     return FileResponse(WEB / "style.css", media_type="text/css")
 
 
 # === Method: logs_tail ===
-# Returns recent log records after checking the manager role.
-# Input user: Manager from role-checking FastAPI dependency.
-# Input limit: Maximum count supplied by caller.
-# - Register this HTTP route handler.
-# - response_model: Schema checking returned JSON.
+# po overeni role vedouciho vrati nedavne zaznamy logu.
+# vstup user: vedouci dodany zavislosti fastapi kontrolujici roli
+# vstup limit: nejvyssi pocet od volajiciho
+# - zaregistruje obsluhu teto http cesty
+# - response_model: schema overujici vraceny json
 @router.get("/api/logs", response_model=LogTail)
-# - Read and validate URL query.
-# - ge=1: Minimum allowed value, included.
-# - le=500: Maximum allowed value, included.
+# - nacte a overi parametr z adresy
+# - ge=1: nejmensi povolena hodnota vcetne
+# - le=500: nejvetsi povolena hodnota vcetne
 def logs_tail(user: ManagerUser, limit: Annotated[int, Query(ge=1, le=500)] = 200):
-    # - Handle expected operation failures.
+    # - zachyti ocekavane chyby operace
     try:
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return read_log_tail(log_directory(), limit)
-    # - Handle filesystem access failure.
+    # - zachyti chybu pristupu k souborum
     except OSError:
-        # - Report temporarily unavailable resource.
+        # - ohlasi docasne nedostupny prostredek
         raise HTTPException(503, "Logy teď nejsou dostupné.") from None

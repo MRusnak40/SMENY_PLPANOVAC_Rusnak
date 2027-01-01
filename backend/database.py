@@ -1,54 +1,54 @@
-# - Environment: Credentials supplied by Docker Compose.
-# - Operating system and environment helpers.
+# - prostredi: prihlasovaci udaje z docker compose
+# - prace se systemem a prostredim
 import os
-# - Specialized collection types.
+# - specialni typy kolekci
 from collections.abc import Iterator
 
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import URL, create_engine
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-# - Connection URL from environment.
+# - pripojovaci adresa z promenne prostredi
 database_url = URL.create(
-    # - drivername='postgresql+psycopg': Database dialect and driver.
+    # - drivername='postgresql+psycopg': typ databaze a pouzity ovladac
     drivername="postgresql+psycopg",
-    # - username: Database login user.
+    # - username: prihlasovaci jmeno do databaze
     username=os.environ["DB_USER"],
-    # - password: Submitted account password.
+    # - password: odeslane heslo k uctu
     password=os.environ["DB_PASSWORD"],
-    # - host: Database server address.
+    # - host: adresa databazoveho serveru
     host=os.environ["DB_HOST"],
-    # - port: Database server port.
-    # - int(): Convert to whole number.
+    # - port: port databazoveho serveru
+    # - int(): prevede hodnotu na cele cislo
     port=int(os.environ["DB_PORT"]),
-    # - database: Database name.
+    # - database: nazev databaze
     database=os.environ["DB_NAME"],
 )
 
-# - Database connection manager.
-# - pool_pre_ping=True: Check connection before reuse.
-# - hide_parameters=True: Hide SQL parameter values.
+# - spravce pripojeni k databazi
+# - pool_pre_ping=true: overi spojeni pred dalsim pouzitim
+# - hide_parameters=true: skryje hodnoty parametru sql
 engine = create_engine(database_url, pool_pre_ping=True, hide_parameters=True)
 
-# - Application database session factory.
-# - bind: Database engine or connection.
+# - tovarna vytvarejici databazove relace
+# - bind: databazovy engine nebo pripojeni
 SessionLocal = sessionmaker(bind=engine)
 
 
 # === Class: Base ===
-# Provides shared SQLAlchemy metadata for all database models.
+# poskytuje sdilena metadata sqlalchemy pro vsechny databazove modely.
 class Base(DeclarativeBase):
-    # - Inherit behavior without extra implementation.
+    # - zdedi chovani bez dalsi implementace
     pass
 
 
 # === Method: get_db ===
-# Opens one database session and closes it after the request.
-# Inputs: No arguments from caller.
-# Returns: Iterator[Session].
+# otevre databazovou relaci a po dokonceni pozadavku ji zavre.
+# vstupy: volajici nepredava zadne argumenty
+# vraci: iterator poskytujici databazovou relaci
 def get_db() -> Iterator[Session]:
-    # - Open session from session factory.
+    # - otevre relaci pomoci tovarny
     with SessionLocal() as db:
-        # - Provide resource until caller finishes.
+        # - poskytne prostredek do dokonceni volajiciho
         yield db

@@ -29,8 +29,12 @@
 - Atomic exchanges verified on PostgreSQL.
 - Process lifecycle and failure checks passed before the testing pause.
 - Python source annotated for students.
+- Teaching comments and docstrings converted to lowercase Czech without diacritics; missing statement, parameter and continuation-line explanations added across all 48 Python files.
+- Misleading collection, text-joining and data-source comments corrected; Method/Class headings preserved.
 - Management settings persistence and saved-form restoration implemented.
 - Generation options restored from the last persisted run.
+- Automatic CPU/RAM process sizing implemented.
+- Dynamic task redistribution and result reservations implemented.
 
 ## Current
 
@@ -44,4 +48,5 @@
 - Large real-world search performance unmeasured.
 - Latest boundary-rule, publication, lifecycle-log and selection changes are unverified.
 - Latest settings-form and generation-option restoration changes are unverified.
+- Automatic sizing and dynamic scheduling are unverified and unbenchmarked.
 - Development issues and verification limits are recorded in DEVELOPMENT_ISSUES.md.

@@ -1,0 +1,287 @@
+--- PAGE 1 ---
+Plánování směn v nemocnici
+
+Granulární seznam funkcí | Personál a požadavky
+
+
+P = povinné ze zadání a pravidel PV V = vlastní požadavek  T = technická volba
+
+1. Účty a přístup
+
+  V  Přihlásit se.
+  V  Odhlásit se.
+  V  Rozlišit roli administrátora (vedení) a zaměstnance.
+  V  Omezit správu personálu, nastavení a úpravy rozpisu na vedení.
+
+2. Správa personálu
+
+  P  Přidat zaměstnance.
+  P  Upravit zaměstnance.
+  P  Odebrat nebo deaktivovat zaměstnance.
+  V  Nastavit profesi: lékař nebo zdravotní sestra.
+  P  Přidat kvalifikaci zaměstnanci (včetně více kvalifikací).
+  P  Odebrat kvalifikaci zaměstnanci.
+  V  Zobrazit profesi a kvalifikace na profilu zaměstnance i vedení.
+  P  Nastavit individuální výjimku z minimálního a maximálního počtu služeb za týden nebo celé
+      období.
+  P  Nastavit individuální výjimku z minima denních a nočních služeb za týden.
+  V  Nastavit individuální maximální povolený počet pracovních hodin za týden / období.
+  P  Nastavit pravidla, kdo s kým může nebo nesmí pracovat.
+  P  Nastavit povinnou spolupráci s alespoň jedním z několika určených kolegů (např. Adam nebo
+       Gabriela).
+  P  Nastavit časové podmínky a výjimky pro spolupráci.
+
+Bez evidence mezd a typů pracovních úvazků. Odlišný pracovní rozsah se vyjádří individuálním limitem služeb
+nebo hodin.
+
+3. Požadavky zaměstnanců
+
+  P  Zadat dny, kdy zaměstnanec může pracovat.
+  P  Zadat dny, kdy zaměstnanec nemůže pracovat.
+  P  Zadat dovolenou.
+  P  Zadat opakující se omezení dostupnosti.
+  P  Zadat časově omezenou výjimku.
+  P  Zadat povolení denních směn.
+  P  Zadat povolení nočních směn.
+  P  Zadat preferované dny.
+  P  Zadat preferovaný typ směny.
+  V  Odeslat požadavky vedení.
+  P  Automaticky přidělit směny i bez preferencí při zachování pravidel.
+
+Preferovaná směna není závazná. Nedostupnost a zakázaná spolupráce jsou závazné. Zaměstnanec zadává
+požadavky; období plánování vybírá vedení.
+
+
+
+
+
+Projekt PV • Plánování směn | verze 2                                                                   1 / 5
+
+--- PAGE 2 ---
+Konfigurace a výpočet
+
+Pravidla, generování a paralelismus
+
+
+P = povinné ze zadání a pravidel PV V = vlastní požadavek  T = technická volba
+
+4. Nastavení plánování (vedení)
+
+  P  Vybrat plánovaný měsíc nebo jiné zadané období.
+  P  Nastavit požadovaný počet zaměstnanců na denní směně.
+  P  Nastavit požadovaný počet zaměstnanců na noční směně.
+  P  Nastavit rozdílné obsazení pracovních dnů a víkendů.
+  V  Nastavit minimální počet lékařů a sester na denní a noční směně.
+  P  Nastavit minimální počet lékařů s konkrétní kvalifikací na každém typu směny.
+  P  Nastavit globální minimální a maximální počet služeb za týden a celé plánované období.
+  P  Nastavit globální minimální počet denních a nočních služeb za týden.
+  P  Nastavit zákaz více směn v jednom dni.
+  P  Nastavit zákaz denní směny po noční.
+  P  Nastavit maximum pracovních dnů za sebou.
+  P  Nastavit maximum nočních směn za sebou.
+  P  Nastavit individuální a časové výjimky.
+  V  Zapnout nebo vypnout minimální odpočinek mezi směnami. Při zapnutí nastavit jeho délku
+     (nejméně 12 hodin; výchozí 12 hodin).
+  V  Nastavit maximální počet pracovních hodin za týden / období.
+
+Globální nastavení platí pro všechny, pokud vedení nezadá individuální výjimku. Celé období je zvolený rozsah
+plánování. Denní i noční směny mají 12 hodin. Aktivní limity a pravidla platí i při výměnách a úpravách vedení.
+Pro školní scénáře se nepoužitá omezení vypnou.
+
+5. Algoritmus generování
+
+  P  Ověřit vstupní data před spuštěním.
+  P  Vytvořit směny podle plánovaného období.
+  P  Vytvořit kombinace zaměstnanců.
+  P  Ověřit dostupnost a obsazení.
+  P  Ověřit požadované kvalifikace a jejich minimální počty na směně.
+  P  Ověřit spolupráci a počty služeb včetně individuálních výjimek.
+  P  Ověřit návaznost směn a další podmínky.
+  P  Zohledňovat nezávazné preference při hledání platných rozpisů.
+  V  Ověřit minimální odpočinek a maximální pracovní hodiny, pokud jsou tato pravidla aktivní.
+  P  Vyřadit neplatné kombinace.
+  P  Zabránit duplicitním rozpisům.
+  P  Rozpoznat prokazatelně nesplnitelné zadání.
+
+Preference neomezují množinu platných rozpisů. Není nutné zavádět procentuální shodu ani povinné skóre.
+
+6. Paralelní zpracování a režimy
+
+  P  Nastavit počet výpočetních procesů.
+  P  Spustit skutečné fyzicky paralelní procesy.
+  P  Rozdělit práci na nepřekrývající se úlohy.
+  P  Předat úlohy procesům a přijmout výsledky.
+  P  Synchronizovat procesy a zamezit duplicitní práci.
+  P  UNLIMITED: najít všechny platné rozpisy.
+  P  LIMIT N: najít N různých řešení; existuje-li méně, najít všechna. Podporovat i N = 1.
+  P TIMEOUT X: hledat po nastavenou dobu a ukončit výpočet.
+
+
+
+
+
+Projekt PV • Plánování směn | verze 2                                                                   2 / 5
+
+--- PAGE 3 ---
+Ovládání a kalendář
+
+Průběh výpočtu, výsledky a správa rozpisu
+
+
+P = povinné ze zadání a pravidel PV V = vlastní požadavek  T = technická volba
+
+7. Ovládání výpočtu
+
+  P  Spustit výpočet na výslovný pokyn.
+  P  Pozastavit výpočet.
+  P  Pokračovat bez ztráty práce.
+  P  Restartovat výpočet od začátku.
+  P  Umožnit změnu konfigurace během výpočtu a restart s aktualizovanými požadavky.
+  V  Zobrazit indikátor probíhajícího generování.
+  V  Upozornit vedení v aplikaci, pokud se během výpočtu změnily požadavky nebo nastavení.
+  P  Ukončit celou aplikaci včetně všech jejích procesů a vláken.
+  P  Zobrazovat stav výpočtu.
+  P  Zobrazovat činnost jednotlivých procesů.
+  P  Zobrazovat počet nalezených rozpisů.
+  P  Zobrazit důvod ukončení a srozumitelné chyby.
+  P  Zachovat interaktivní ovládání během výpočtu.
+  P  Trvale logovat činnost procesů a vláken, i pro analýzu po restartu systému.
+  P  Ošetřit selhání pracovního procesu a neúplný běh.
+
+Běžící výpočet používá původní konfiguraci až do restartu na pokyn vedení. Nula výsledků po timeoutu
+neprokazuje, že platný rozpis neexistuje.
+
+8. Kalendář a export
+
+  P  Zobrazit nalezené platné rozpisy.
+  V  Zobrazit vlastní měsíční kalendář s datem a ikonou u každého dne.
+  V  Rozkliknout den a zobrazit zvětšený detail.
+  V  Zobrazit denní směnu, čas a jména zaměstnanců.
+  V  Zobrazit noční směnu, čas a jména zaměstnanců.
+  V  Umožnit přihlášeným zaměstnancům zobrazit celý zveřejněný rozpis.
+  V  Exportovat rozpis jako tabulku: den, datum, denní a noční směna, časy a jména.
+
+Kalendář je hlavní pohled; tabulka slouží jen jako export. Soukromé důvody nedostupnosti nejsou viditelné
+ostatním.
+
+9. Správa a uzávěrka rozpisu (vedení)
+
+  V  Vybrat vygenerovaný rozpis.
+  V  Nastavit uzávěrku běžných změn jako počet dní před začátkem období (např. 7).
+  V  Po uzávěrce zakázat zaměstnancům přímé změny požadavků pro dané období.
+  V  Povolit výměny směn i po uzávěrce při splnění pravidel.
+  V  Přidat zaměstnanci směnu ručně.
+  V  Odebrat zaměstnanci směnu ručně.
+  V  Upravit přiřazení směny ručně.
+  V  Odmítnout úpravy porušující aktivní limity hodin, počtu směn nebo minimálního odpočinku.
+  V  Ověřit obsazení a ostatní závazná pravidla před zveřejněním změny.
+  V  Schválit rozpis a zveřejnit jej zaměstnancům.
+
+Admin může po uzávěrce rozpis upravovat, ale nesmí obejít závazná pravidla.
+
+
+
+
+
+Projekt PV • Plánování směn | verze 2                                                                   3 / 5
+
+--- PAGE 4 ---
+Výměny a ukládání
+
+Originální funkce, databáze a nasazení
+
+
+P = povinné ze zadání a pravidel PV V = vlastní požadavek  T = technická volba
+
+10. Výměna směn
+
+  P  Zahrnout alespoň jednu užitečnou originální funkci nad rámec zadání; zvolená funkce: výměna
+     směn.
+  V  Rozkliknout vlastní směnu v kalendáři.
+  V  Zvolit možnost Vyměnit.
+  V  Najít vhodné kolegy a konkrétní směny, které lze vyměnit.
+  V  Zobrazit pouze platné možnosti výměny podle aktuálních pravidel.
+  V  Vybrat jednoho nebo více kandidátů.
+  V  Vybrat všechny vhodné kandidáty.
+  V  Odeslat žádost o výměnu.
+  V  Zobrazit přijaté žádosti kolegům v aplikaci.
+  V  Přijmout žádost.
+  V  Odmítnout žádost.
+  V  Zrušit nevyřízenou žádost.
+  V Znovu ověřit všechna aktivní pravidla včetně odpočinku a limitů hodin obou zaměstnanců.
+  V  Prohodit směny v databázi jako jednu nedělitelnou operaci.
+  V  Zabránit dvojímu přijetí stejné žádosti.
+  V  Zobrazit upravené směny a stav žádosti.
+  V  Zobrazit vedení seznam uskutečněných výměn.
+
+Bez samostatného systému oznámení. Žádosti a jejich stav se zobrazují přímo v aplikaci. Originalitu funkce vůči
+projektům spolužáků nelze předem potvrdit.
+
+11. Databáze a nasazení
+
+  V  Ukládat personál, účty a kvalifikace.
+  V  Ukládat dostupnost, požadavky a pravidla.
+  V  Ukládat aktuální, minulé a budoucí měsíční rozpisy.
+  V  Ukládat žádosti a uskutečněné výměny.
+  T  React, FastAPI a PostgreSQL na VPS (vzdálený výpočet zatím nepotvrzen).
+  P  Zajistit provoz a výpočet na školním PC nebo jiném schváleném školním zařízení.
+
+Bez historie jednotlivých verzí rozpisů. Obecná pravidla PV požadují provoz na školním zařízení; případné použití
+VPS je nutné předem dohodnout s vyučujícím.
+
+
+
+
+
+Projekt PV • Plánování směn | verze 2                                                                   4 / 5
+
+--- PAGE 5 ---
+Dokončení a odevzdání
+
+Povinnosti k dokumentaci, kódu a obhajobě
+
+
+P = povinné ze zadání a pravidel PV V = vlastní požadavek  T = technická volba
+
+12. Odevzdání a obhajoba
+
+  P  Otestovat správnost a úplnost výsledků, režimy, paralelismus, ovládání a chyby.
+  P  Doložit skutečné výsledky testů (unit testy nejsou výslovně povinné).
+  P  Verzovat celý projekt pomocí Gitu a zajistit přístup učitele k repozitáři.
+  P  Ověřit, že aplikaci lze spustit a ovládat na školním PC bez IDE.
+  P  Předvést konfiguraci a zadání nových situací bez změny zdrojového kódu.
+  P Umět vysvětlit, upravit a opravit vlastní zdrojový kód.
+  P  Vysvětlit rozdělení práce, komunikaci procesů, synchronizaci a volbu synchronizačních primitiv.
+  P  Popsat zjištěné problémy, způsob ověření řešení a omezení aplikace.
+
+13. Dokumentace a technické povinnosti
+
+  P  Zajistit přehlednou a jednotnou strukturu složek, modulů a komponent.
+  P  Psát čitelný kód a vhodně jej komentovat, je-li to potřeba.
+  P  Oddělit převzatý zdrojový kód od vlastního do samostatných souborů či balíčků.
+  P  Uvést autorství jednotlivých částí projektu včetně skriptů, grafiky a obrázků.
+  P  Uvést název projektu, autora, kontakt, datum, školu a označení školního projektu.
+  P  Dodat specifikaci uživatelských požadavků nebo odkaz na ni.
+  P  Popsat architekturu, komponenty a jejich vazby.
+  P  Dodat UML behaviorální diagramy typických situací (např. State, Activity, Sequence).
+  P  Popsat použitá rozhraní, protokoly, knihovny třetích stran, jejich verze a externí služby.
+  P  Popsat právní a licenční aspekty projektu.
+  P  Popsat konfiguraci, povolené hodnoty a jejich význam.
+  P  Dodat návod k instalaci, spuštění a použití základních funkcí.
+  P  Popsat chybové stavy a postupy jejich řešení.
+  P  Popsat provedené testy, výsledky a splnění požadavků.
+  P  Uvést přehled verzí a známých chyb či otevřených problémů.
+  P  Dodat E-R model včetně tabulek, atributů, typů, klíčů a integritních omezení.
+  P  Dodat skripty pro vytvoření databáze (SQL DDL, případně DML v transakcích).
+  P  Dodat síťové schéma, adresní rozsahy, porty a síťovou konfiguraci.
+  P  Popsat konfiguraci a provoz použitých externích služeb, hardwaru a softwaru.
+  P  Popsat formát exportu, povinné a nepovinné položky a pravidla exportu.
+  P  Zpracovat dokumentaci jako jeden PDF či Markdown soubor nebo HTML dokumentaci s indexem.
+
+Použít povolené programovací jazyky. Při práci s AI nese autor odpovědnost za výstupy a musí jim rozumět.
+
+
+
+
+
+Projekt PV • Plánování směn | verze 2                                                                   5 / 5

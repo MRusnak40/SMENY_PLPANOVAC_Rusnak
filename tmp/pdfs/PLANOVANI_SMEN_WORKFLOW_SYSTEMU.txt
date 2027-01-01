@@ -1,0 +1,80 @@
+--- PAGE 1 ---
+Workflow systému
+
+Automatické procesy plánování směn
+
+
+ Generování rozpisu                                                                                       Řízení výpočtu
+
+                                                          Ano
+                                                                                                                 Průběžná kontrola režimu
+
+    Pokyn vedení         Ověřit vstupy         Platné vstupy?       Zmrazit konfiguraci       Vytvořit směny         Rozdělit úlohy
+                                                                                                                                        UNLIMITED                 Vyčerpat možnosti
+
+                                                 Ne
+                                                                                                                                                                LIMIT N                 Dosáhnout N řešení
+                                                                Vrátit chybu
+                                                                                                                                TIMEOUT X                   Vyčerpat čas
+
+    Paralelní procesy                                                                                                                                    LIMIT/TIMEOUT: také vyčerpání možností
+
+                 Proces 1                             Proces 2                            Proces N                     Ovládání běhu
+
+    Každý proces
+                                                                                                                                                           Pozastavit procesy            Pokračovat bez ztráty
+          Generovat kombinace                Ověřit dostupnost                    Ověřit obsazení                    Ověřit kvalifikace
+
+              Ověřit spolupráci                  Ověřit počty služeb               Ověřit návaznost směn             Ověřit aktivní odpočinek            Změna požadavků/nastavení           Upozornit vedení
+
+             Ověřit limity hodin                Zohlednit preference                 Vyřadit neplatné               Použít individuální výjimky
+                                                                                                                                                    Ukončit starý běh                 Spustit nový běh
+
+     Preference nezávazné                                                                                                     Unikátní úlohy
+                                                                                                                                                                           Restart pouze na pokyn vedení
+
+                                                                                                  Ano                     Průběžné operace
+
+        Přijímat výsledky             Odstranit duplicity            Uložit platné rozpisy            Ukončit běh?          Zastavit procesy              Synchronizovat procesy          Trvale logovat procesy
+
+                                                                                                                                                                 Trvale logovat vlákna              Aktualizovat stav
+                                                                                      Ne
+                                                                                                                    Uložit stav/důvod                  Počítat výsledky                     Hlásit chyby
+
+                                                                                                                                                                                Ošetřit selhání             Zachovat interaktivitu
+  Úplné prohledání + 0 řešení         Nesplnitelné zadání
+                                                                                                                                                               Při ukončení aplikace
+
+   Timeout ≠ nesplnitelnost                                                                                                                                                         Ukončit všechny procesy         Ukončit všechna vlákna
+
+
+
+  Přístup a požadavky                          Úprava a zveřejnění                    Výměna směn
+
+
+         Ověřit identitu                  Ověřit oprávnění             Požadavek vedení            Ověřit obsazení                        Najít vhodné kolegy                   Ověřit platné varianty
+
+
+                          Ne
+                                                                                                                                                            Uložit odeslanou žádost                Zobrazit platné výměny
+       Odmítnout přístup              Přístup povolen?                                               Ověřit aktivní pravidla
+
+
+                                          Ano                                    Ne
+                                                                                                                                                     Přijetí žádosti                 Znovu ověřit pravidla
+     Zpracovat požadavek                 Filtrovat data                    Odmítnout změnu             Platný rozpis?
+                                                                                                                                         Ne
+  Změna požadavků personálu                                                                      Ano
+                                                                                                                                    Odmítnout výměnu                      Stále platná?
+       Ověřit uzávěrku         Po uzávěrce?                           Zveřejnit po schválení               Uložit rozpis
+                                                                                                                                                   Ano
+                       Ne              Ano
+                                                                                                                         Aktualizovat stav               Atomicky prohodit směny
+                                                             Aktualizovat kalendář        Export na požádání
+        Uložit změnu                 Odmítnout změnu                                                                         Zabránit dvojímu přijetí                Uložit odmítnutí/zrušení
+
+                                                                          Zveřejněné rozpisy personálu                                  Výměny i po uzávěrce
+
+
+
+PostgreSQL: účty, personál, kvalifikace, požadavky, pravidla, rozpisy a výměny                                                                                                                                           Projekt PV | Plánování směn

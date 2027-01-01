@@ -227,7 +227,7 @@ export default function App() {
       await refresh()
       if (epoch === authEpoch.current) navigate('overview')
     } catch {
-      // refresh already sets the appropriate data/authentication error.
+      // obnoveni uz nastavilo odpovidajici chybu dat nebo prihlaseni.
     } finally {
       if (epoch === authEpoch.current) setBusy(false)
     }

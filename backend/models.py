@@ -1,1768 +1,1867 @@
-"""PostgreSQL models for the current frontend contract.
+"""modely postgresql odpovidajici soucasnemu rozhrani frontendu.
 
-API serializers must map integer IDs to strings, full_name to name, and manager
-to admin. Services must enforce permissions, cross-table planning rules and
-atomic swap acceptance. Importing this module does not create database tables.
-"""
-# - Types: str=text; int=whole number.
-# - Types: bool=True/False; float=decimal number.
-# - None: No value is provided.
-# - list[T]: List containing T values.
-# - T | None: Optional value type.
-# - Mapped[T]: SQLAlchemy database field type.
-# - ForeignKey: Link to another record.
-# - CheckConstraint: Database-enforced value rule.
+prevod do odpovedi api meni ciselne identifikatory na text, full_name na name
+a roli manager na admin. sluzby overuji opravneni, pravidla mezi tabulkami
+a ulozeni cele vymeny zaroven. samotny import modulu tabulky nevytvari."""
+# - typy: str znamena text; int cele cislo
+# - typy: bool znamena true/false; float desetinne cislo
+# - none: zadna hodnota nebyla dodana
+# - list[t]: seznam obsahujici hodnoty typu t
+# - t | none: typ pripoustejici chybejici hodnotu
+# - mapped[t]: typ databazoveho pole sqlalchemy
+# - foreignkey: odkaz na jiny zaznam
+# - checkconstraint: pravidlo hodnot vynucene databazi
 
-# - Calendar dates, timestamps, and durations.
+# - datumy, casove udaje a delky
 from datetime import date, datetime
+# - presne desetinne hodnoty
 from decimal import Decimal
-# - Type hints and validation metadata.
+# - typove napovedy a metadata validace
 from typing import Any
 
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import (
+    # - databazovy typ velkeho celeho cisla
     BigInteger,
+    # - databazovy typ pravda nebo nepravda
     Boolean,
+    # - kontrola podminky pri zapisu do databaze
     CheckConstraint,
+    # - databazovy typ data a casu
     DateTime,
+    # - odkaz na klic jine tabulky
     ForeignKey,
+    # - index zrychlujici vyhledavani zaznamu
     Index,
+    # - databazovy typ celeho cisla
     Integer,
+    # - presny databazovy ciselny typ
     Numeric,
+    # - databazovy typ textu
     String,
+    # - databazovy typ dlouheho textu
     Text,
+    # - omezeni zakazujici opakovane kombinace
     UniqueConstraint,
+    # - volani funkci databazoveho serveru
     func,
+    # - vylozene zapsany sql vyraz
     text,
 )
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.ext.mutable import MutableList
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.orm import Mapped, mapped_column
 
-# - Project database connection and sessions.
+# - pripojeni a relace projektove databaze
 from database import Base
 
 
 # === Class: User ===
-# Maps Python objects to the users database table.
+# propojuje objekty pythonu s databazovou tabulkou users.
 class User(Base):
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "users"
 
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
 
-    # - Account email address.
-    # - Define stored database column settings.
+    # - emailova adresa uctu
+    # - nastaveni sloupce ulozeneho v databazi
     email: Mapped[str] = mapped_column(
+        # - pevna hodnota pouzita v teto operaci
         String(254),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
     )
 
-    # - Stored password hash.
-    # - Define stored database column settings.
+    # - ulozeny otisk hesla
+    # - nastaveni sloupce ulozeneho v databazi
     password_hash: Mapped[str] = mapped_column(
+        # - pevna hodnota pouzita v teto operaci
         String(255),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
     )
 
-    # - Account full name.
-    # - Define stored database column settings.
+    # - cele jmeno uzivatele uctu
+    # - nastaveni sloupce ulozeneho v databazi
     full_name: Mapped[str] = mapped_column(
+        # - pevna hodnota pouzita v teto operaci
         String(150),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
     )
 
-    # - Account permission role.
-    # - Define stored database column settings.
+    # - role urcujici opravneni uctu
+    # - nastaveni sloupce ulozeneho v databazi
     role: Mapped[str] = mapped_column(
+        # - pevna hodnota pouzita v teto operaci
         String(20),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
-        # - server_default='staff': Default generated by database.
+        # - server_default='staff': vychozi hodnota vytvorena databazi
         server_default="staff",
     )
 
-    # - Account activation flag.
-    # - Define stored database column settings.
+    # - priznak aktivniho uctu
+    # - nastaveni sloupce ulozeneho v databazi
     is_active: Mapped[bool] = mapped_column(
+        # - databazovy typ pravda nebo nepravda
         Boolean,
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
-        # - server_default: Default generated by database.
+        # - server_default: vychozi hodnota vytvorena databazi
         server_default=text("true"),
     )
 
-    # - Record creation time.
-    # - Define stored database column settings.
+    # - cas vytvoreni zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     created_at: Mapped[datetime] = mapped_column(
-        # - timezone=True: Store timezone-aware timestamps.
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
-        # - server_default: Default generated by database.
+        # - server_default: vychozi hodnota vytvorena databazi
         server_default=func.now(),
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Allow staff or manager only.
+        # - povoli jen zamestnance nebo vedouciho
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "role IN ('staff', 'manager')",
-            # - name='ck_users_role': Display name.
+            # - name='ck_users_role': zobrazovane jmeno
             name="ck_users_role",
         ),
-        # - Database index for selected columns.
+        # - databazovy index vybranych sloupcu
         Index(
+            # - textova hodnota zapsana primo v kodu
             "uq_users_email_lower",
+            # - index porovnava email bez velikosti pismen
             func.lower(email),
-            # - unique=True: Reject repeated database values.
+            # - unique=true: zakaze opakovane databazove hodnoty
             unique=True,
         ),
     )
 
 
 # === Class: Employee ===
-# Maps Python objects to the employees database table.
+# propojuje objekty pythonu s databazovou tabulkou employees.
 class Employee(Base):
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "employees"
 
-    # - Linked account identifier.
-    # - Define stored database column settings.
+    # - identifikator propojeneho uctu
+    # - nastaveni sloupce ulozeneho v databazi
     user_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to users.id.
+        # - foreignkey: odkaz na users.id
         ForeignKey("users.id"),
-        # - primary_key=True: Column identifies its record.
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
         primary_key=True,
     )
 
-    # - Displayed profession name.
-    # - Define stored database column settings.
+    # - zobrazovany nazev profese
+    # - nastaveni sloupce ulozeneho v databazi
     profession: Mapped[str] = mapped_column(
+        # - pevna hodnota pouzita v teto operaci
         String(100),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
     )
 
-    # - Doctor or nurse category.
-    # - Define stored database column settings.
+    # - kategorie lekar nebo sestra
+    # - nastaveni sloupce ulozeneho v databazi
     profession_type: Mapped[str] = mapped_column(
+        # - pevna hodnota pouzita v teto operaci
         String(10),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
     )
 
-    # - Minimum weekly shift count.
-    # - Define stored database column settings.
+    # - nejmensi tydenni pocet smen
+    # - nastaveni sloupce ulozeneho v databazi
     min_shifts: Mapped[int | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
+        # - nullable=true: povoli databazovou hodnotu null
         nullable=True,
     )
 
-    # - Maximum weekly shift count.
-    # - Define stored database column settings.
+    # - nejvetsi tydenni pocet smen
+    # - nastaveni sloupce ulozeneho v databazi
     max_shifts: Mapped[int | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
+        # - nullable=true: povoli databazovou hodnotu null
         nullable=True,
     )
 
-    # - Maximum working hours.
-    # - Define stored database column settings.
+    # - nejvetsi pocet pracovnich hodin
+    # - nastaveni sloupce ulozeneho v databazi
     max_hours: Mapped[Decimal | None] = mapped_column(
+        # - pevna hodnota pouzita v teto operaci
         Numeric(6, 2),
-        # - nullable=True: Allow database NULL.
+        # - nullable=true: povoli databazovou hodnotu null
         nullable=True,
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Allow doctor or nurse only.
+        # - povoli jen lekare nebo sestru
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "profession_type IN ('doctor', 'nurse')",
-            # - name='ck_employees_profession_type': Display name.
+            # - name='ck_employees_profession_type': zobrazovane jmeno
             name="ck_employees_profession_type",
         ),
-        # - Reject negative employee limits.
+        # - zakaze zaporne limity zamestnance
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "min_shifts >= 0 AND max_shifts >= 0 AND max_hours >= 0",
-            # - name='ck_employees_nonnegative_limits': Display name.
+            # - name='ck_employees_nonnegative_limits': zobrazovane jmeno
             name="ck_employees_nonnegative_limits",
         ),
-        # - Require minimum shifts <= maximum.
+        # - minimum smen nesmi prevysit maximum
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "min_shifts <= max_shifts",
-            # - name='ck_employees_shift_range': Display name.
+            # - name='ck_employees_shift_range': zobrazovane jmeno
             name="ck_employees_shift_range",
         ),
     )
 
 
 # === Class: Qualification ===
-# Maps Python objects to the qualifications database table.
+# propojuje objekty pythonu s databazovou tabulkou qualifications.
 class Qualification(Base):
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "qualifications"
 
-    # - Record identifier.
-    # - Define stored database column settings.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     id: Mapped[int] = mapped_column(
-        # - primary_key=True: Column identifies its record.
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
         primary_key=True,
     )
 
-    # - Display name.
-    # - Define stored database column settings.
+    # - zobrazovane jmeno
+    # - nastaveni sloupce ulozeneho v databazi
     name: Mapped[str] = mapped_column(
+        # - pevna hodnota pouzita v teto operaci
         String(150),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
-        # - unique=True: Reject repeated database values.
+        # - unique=true: zakaze opakovane databazove hodnoty
         unique=True,
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Require nonempty trimmed qualification name.
+        # - vyzaduje neprazdny nazev kvalifikace bez okrajnich mezer
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "length(btrim(name)) > 0",
-            # - name='ck_qualifications_name_not_blank': Display name.
+            # - name='ck_qualifications_name_not_blank': zobrazovane jmeno
             name="ck_qualifications_name_not_blank",
         ),
     )
 
 
 # === Class: EmployeeQualification ===
-# Maps Python objects to the employee_qualifications database table.
+# propojuje objekty pythonu s databazovou tabulkou employee_qualifications.
 class EmployeeQualification(Base):
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "employee_qualifications"
 
-    # - Employee account identifier.
-    # - Define stored database column settings.
+    # - identifikator uctu zamestnance
+    # - nastaveni sloupce ulozeneho v databazi
     employee_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
+        # - foreignkey: odkaz na employees.user_id
         ForeignKey("employees.user_id"),
-        # - primary_key=True: Column identifies its record.
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
         primary_key=True,
     )
 
-    # - Linked qualification identifier.
-    # - Define stored database column settings.
+    # - identifikator prirazene kvalifikace
+    # - nastaveni sloupce ulozeneho v databazi
     qualification_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to qualifications.id.
+        # - foreignkey: odkaz na qualifications.id
         ForeignKey("qualifications.id"),
-        # - primary_key=True: Column identifies its record.
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
         primary_key=True,
     )
 
 
 # === Class: EmployeeLink ===
-# Maps Python objects to the employee_links database table.
+# propojuje objekty pythonu s databazovou tabulkou employee_links.
 class EmployeeLink(Base):
-    """Services must treat blocks symmetrically and required links as ANY, not ALL."""
+    """sluzby uplatnuji zakazy oboustranne a pozadovane vazby jako alespon jednoho z kolegu."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "employee_links"
 
-    # - Employee account identifier.
-    # - Define stored database column settings.
+    # - identifikator uctu zamestnance
+    # - nastaveni sloupce ulozeneho v databazi
     employee_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
+        # - foreignkey: odkaz na employees.user_id
         ForeignKey("employees.user_id"),
-        # - primary_key=True: Column identifies its record.
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
         primary_key=True,
     )
 
-    # - Related employee identifier.
-    # - Define stored database column settings.
+    # - identifikator propojeneho zamestnance
+    # - nastaveni sloupce ulozeneho v databazi
     colleague_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
+        # - foreignkey: odkaz na employees.user_id
         ForeignKey("employees.user_id"),
-        # - primary_key=True: Column identifies its record.
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
         primary_key=True,
     )
 
-    # - Blocked or required relation.
-    # - Define stored database column settings.
+    # - zakazana nebo pozadovana spoluprace
+    # - nastaveni sloupce ulozeneho v databazi
     relation_type: Mapped[str] = mapped_column(
+        # - pevna hodnota pouzita v teto operaci
         String(8),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Prevent relation with same employee.
+        # - zakaze vazbu zamestnance na sebe
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "employee_id <> colleague_id",
-            # - name: Display name.
+            # - name: zobrazovane jmeno
             name="ck_employee_links_distinct_employees",
         ),
-        # - Allow blocked or required only.
+        # - povoli jen zakazanou nebo pozadovanou vazbu
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "relation_type IN ('blocked', 'required')",
-            # - name='ck_employee_links_relation_type': Display name.
+            # - name='ck_employee_links_relation_type': zobrazovane jmeno
             name="ck_employee_links_relation_type",
         ),
     )
 
 
 # === Class: EmployeeRequest ===
-# Maps Python objects to the requests database table.
+# propojuje objekty pythonu s databazovou tabulkou requests.
 class EmployeeRequest(Base):
-    """One model covers all six request types shown by the frontend.
+    """jeden model pokryva vsech sest druhu pozadavku z frontendu.
 
-    The API must normalize irrelevant colleague/days fields and deduplicate
-    weekdays. Which pending/recorded requests constrain generation is a service
-    policy to confirm before implementing the scheduling engine.
-    """
+        api upravuje nepouzitelna pole kolegy a dnu a odstranuje opakovane dny.
+        cekajici, evidovane a schvalene pozadavky omezuji generovani;
+        rozepsane a zamitnute pozadavky se neuplatnuji."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "requests"
 
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Employee account identifier.
-    # - Define stored database column settings.
+    # - identifikator uctu zamestnance
+    # - nastaveni sloupce ulozeneho v databazi
     employee_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
+        # - foreignkey: odkaz na employees.user_id
         ForeignKey("employees.user_id"),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
-        # - index=True: Create lookup index.
+        # - index=true: vytvori index pro vyhledavani
         index=True,
     )
-    # - Stored request category.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - ulozeny druh pozadavku
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
-    # - Inclusive range start date.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - prvni datum intervalu vcetne
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     from_date: Mapped[date] = mapped_column(nullable=False)
-    # - Inclusive range end date.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - posledni datum intervalu vcetne
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     to_date: Mapped[date] = mapped_column(nullable=False)
-    # - Day, night, or both.
-    # - Define stored database column settings.
+    # - denni, nocni nebo oba typy
+    # - nastaveni sloupce ulozeneho v databazi
     shift_type: Mapped[str] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default='both': Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default='both': vychozi hodnota vytvorena databazi
         String(5), nullable=False, server_default="both"
     )
-    # - Current record state.
-    # - Define stored database column settings.
+    # - aktualni stav zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     status: Mapped[str] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default='draft': Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default='draft': vychozi hodnota vytvorena databazi
         String(8), nullable=False, server_default="draft"
     )
-    # - Related employee identifier.
-    # - Define stored database column settings.
+    # - identifikator propojeneho zamestnance
+    # - nastaveni sloupce ulozeneho v databazi
     colleague_id: Mapped[int | None] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
-        # - nullable=True: Allow database NULL.
+        # - foreignkey: odkaz na employees.user_id
+        # - nullable=true: povoli databazovou hodnotu null
         ForeignKey("employees.user_id"), nullable=True
     )
-    # - Repeat request by weekday.
-    # - Define stored database column settings.
+    # - opakuje pozadavek podle dne tydne
+    # - nastaveni sloupce ulozeneho v databazi
     recurring: Mapped[bool] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
         Boolean, nullable=False, server_default=text("false")
     )
-    # Monday is 0 and Sunday is 6, matching Request.recurringDays.
-    # - Repeated weekdays, Monday is zero.
-    # - Define stored database column settings.
+    # pondeli ma cislo 0 a nedele 6, stejne jako dny opakovani v pozadavku.
+    # - opakovane dny, pondeli je nula
+    # - nastaveni sloupce ulozeneho v databazi
     recurring_days: Mapped[list[int]] = mapped_column(
+        # - databazove pole vice hodnot
         MutableList.as_mutable(ARRAY(Integer)),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
-        # - default: Value when field is omitted.
+        # - default: hodnota pri vynechani pole
         default=list,
-        # - server_default: Default generated by database.
+        # - server_default: vychozi hodnota vytvorena databazi
         server_default=text("'{}'::integer[]"),
     )
-    # - Reviewing manager identifier.
-    # - Define stored database column settings.
+    # - identifikator posuzujiciho vedouciho
+    # - nastaveni sloupce ulozeneho v databazi
     reviewed_by: Mapped[int | None] = mapped_column(
-        # - ForeignKey: Link to users.id.
-        # - nullable=True: Allow database NULL.
+        # - foreignkey: odkaz na users.id
+        # - nullable=true: povoli databazovou hodnotu null
         ForeignKey("users.id"), nullable=True
     )
-    # - Manager review time.
-    # - Define stored database column settings.
+    # - cas posouzeni vedoucim
+    # - nastaveni sloupce ulozeneho v databazi
     reviewed_at: Mapped[datetime | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=true: povoli databazovou hodnotu null
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=True
     )
-    # - Draft submission time.
-    # - Define stored database column settings.
+    # - cas odeslani rozepsaneho pozadavku
+    # - nastaveni sloupce ulozeneho v databazi
     submitted_at: Mapped[datetime | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=true: povoli databazovou hodnotu null
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=True
     )
-    # - Record creation time.
-    # - Define stored database column settings.
+    # - cas vytvoreni zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     created_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    # - Last update time.
-    # - Define stored database column settings.
+    # - cas posledni zmeny
+    # - nastaveni sloupce ulozeneho v databazi
     updated_at: Mapped[datetime] = mapped_column(
-        # - timezone=True: Store timezone-aware timestamps.
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
-        # - server_default: Default generated by database.
+        # - server_default: vychozi hodnota vytvorena databazi
         server_default=func.now(),
-        # - onupdate: Value generated during update.
+        # - onupdate: hodnota vytvorena pri aktualizaci
         onupdate=func.now(),
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Allow defined request categories only.
+        # - povoli pouze definovane druhy pozadavku
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "kind IN ('vacation', 'available', 'unavailable', "
+            # - sql podminka kontrolovana databazi pri zapisu
             "'prefer_day', 'prefer_night', 'prefer_colleague')",
-            # - name='ck_requests_kind': Display name.
+            # - name='ck_requests_kind': zobrazovane jmeno
             name="ck_requests_kind",
         ),
-        # - Require start date <= end.
-        # - name='ck_requests_date_range': Display name.
+        # - zacatek intervalu nesmi byt po konci
+        # - name='ck_requests_date_range': zobrazovane jmeno
         CheckConstraint("from_date <= to_date", name="ck_requests_date_range"),
-        # - Allow day, night, or both.
+        # - povoli denni, nocni nebo oba typy
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "shift_type IN ('day', 'night', 'both')",
-            # - name='ck_requests_shift_type': Display name.
+            # - name='ck_requests_shift_type': zobrazovane jmeno
             name="ck_requests_shift_type",
         ),
-        # - Allow defined request states only.
+        # - povoli jen definovane stavy pozadavku
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "status IN ('draft', 'pending', 'recorded', 'approved', 'rejected')",
-            # - name='ck_requests_status': Display name.
+            # - name='ck_requests_status': zobrazovane jmeno
             name="ck_requests_status",
         ),
-        # - Require colleague only for cooperation.
+        # - kolegu vyzaduje jen pozadavek spoluprace
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "(kind = 'prefer_colleague' AND colleague_id IS NOT NULL) OR "
+            # - sql podminka kontrolovana databazi pri zapisu
             "(kind <> 'prefer_colleague' AND colleague_id IS NULL)",
-            # - name='ck_requests_colleague_kind': Display name.
+            # - name='ck_requests_colleague_kind': zobrazovane jmeno
             name="ck_requests_colleague_kind",
         ),
-        # - Prevent selecting yourself as colleague.
+        # - zakaze vyber sebe jako kolegy
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "colleague_id IS NULL OR colleague_id <> employee_id",
-            # - name='ck_requests_distinct_colleague': Display name.
+            # - name='ck_requests_distinct_colleague': zobrazovane jmeno
             name="ck_requests_distinct_colleague",
         ),
-        # - Require weekday values 0..6 only.
+        # - povoli pouze cisla dnu 0 az 6
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "array_position(recurring_days, NULL) IS NULL AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "recurring_days <@ ARRAY[0, 1, 2, 3, 4, 5, 6]::integer[]",
-            # - name='ck_requests_weekday_values': Display name.
+            # - name='ck_requests_weekday_values': zobrazovane jmeno
             name="ck_requests_weekday_values",
         ),
-        # - Match repetition flag and weekdays.
+        # - sladi priznak opakovani s vybranymi dny
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "(recurring AND cardinality(recurring_days) > 0) OR "
+            # - sql podminka kontrolovana databazi pri zapisu
             "(NOT recurring AND cardinality(recurring_days) = 0)",
-            # - name='ck_requests_recurrence': Display name.
+            # - name='ck_requests_recurrence': zobrazovane jmeno
             name="ck_requests_recurrence",
         ),
     )
 
 
 # === Class: Settings ===
-# Maps Python objects to the settings database table.
+# propojuje objekty pythonu s databazovou tabulkou settings.
 class Settings(Base):
-    """Base settings; CoverageProfile and LimitRule store advanced configuration."""
+    """zakladni nastaveni; pokrocile obsazeni a limity se ukladaji v samostatnych modelech."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "settings"
 
-    # - Record identifier.
-    # - Define stored database column settings.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     id: Mapped[int] = mapped_column(
-        # - primary_key=True: Column identifies its record.
-        # - default=1: Value when field is omitted.
-        # - server_default='1': Default generated by database.
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
+        # - default=1: hodnota pri vynechani pole
+        # - server_default='1': vychozi hodnota vytvorena databazi
         primary_key=True, autoincrement=False, default=1, server_default="1"
     )
-    # - Required day shift staffing.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet lidi v denni smene
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     day_total: Mapped[int] = mapped_column(nullable=False)
-    # - Required night shift staffing.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet lidi v nocni smene
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     night_total: Mapped[int] = mapped_column(nullable=False)
-    # - Required daytime doctor count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet lekaru pres den
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     day_doctors: Mapped[int] = mapped_column(nullable=False)
-    # - Required nighttime doctor count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet lekaru v noci
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     night_doctors: Mapped[int] = mapped_column(nullable=False)
-    # - Required daytime nurse count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet sester pres den
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     day_nurses: Mapped[int] = mapped_column(nullable=False)
-    # - Required nighttime nurse count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet sester v noci
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     night_nurses: Mapped[int] = mapped_column(nullable=False)
-    # - Days before planning starts.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pocet dnu pred zacatkem planovani
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     cutoff_days: Mapped[int] = mapped_column(nullable=False)
-    # - Shared staffing day category.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - spolecna kategorie dne pro obsazeni
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     coverage: Mapped[str] = mapped_column(String(8), nullable=False)
-    # - Weekly or period limits.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - limity za tyden nebo obdobi
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     limit_scope: Mapped[str] = mapped_column(String(6), nullable=False)
-    # - Minimum day shift count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nejmensi pocet dennich smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     min_day: Mapped[int] = mapped_column(nullable=False)
-    # - Maximum day shift count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nejvetsi pocet dennich smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     max_day: Mapped[int] = mapped_column(nullable=False)
-    # - Minimum night shift count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nejmensi pocet nocnich smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     min_night: Mapped[int] = mapped_column(nullable=False)
-    # - Maximum night shift count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nejvetsi pocet nocnich smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     max_night: Mapped[int] = mapped_column(nullable=False)
-    # - Minimum total shift count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nejmensi celkovy pocet smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     min_total: Mapped[int] = mapped_column(nullable=False)
-    # - Maximum total shift count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nejvetsi celkovy pocet smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     max_total: Mapped[int] = mapped_column(nullable=False)
-    # - Maximum working hours.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nejvetsi pocet pracovnich hodin
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     max_hours: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
-    # - Maximum consecutive day shifts.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nejvetsi pocet dennich smen za sebou
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     max_consecutive_days: Mapped[int] = mapped_column(nullable=False)
-    # - Maximum consecutive night shifts.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nejvetsi pocet nocnich smen za sebou
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     max_consecutive_nights: Mapped[int] = mapped_column(nullable=False)
-    # - Enable minimum rest rule.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - zapne pravidlo minimalniho odpocinku
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     rest_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    # - Minimum rest in hours.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - minimalni odpocinek v hodinach
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     rest_hours: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
-    # - Prevent same-day double shifts.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - zakaze dve smeny v jednom dni
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     no_double: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    # - Prevent day after night.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - zakaze denni smenu po nocni
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     no_day_after_night: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    # - Linked qualification identifier.
-    # - Define stored database column settings.
+    # - identifikator prirazene kvalifikace
+    # - nastaveni sloupce ulozeneho v databazi
     qualification_id: Mapped[int | None] = mapped_column(
-        # - ForeignKey: Link to qualifications.id.
-        # - nullable=True: Allow database NULL.
+        # - foreignkey: odkaz na qualifications.id
+        # - nullable=true: povoli databazovou hodnotu null
         ForeignKey("qualifications.id"), nullable=True
     )
-    # - Qualified doctors required daytime.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet kvalifikovanych lekaru pres den
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     qualification_day: Mapped[int] = mapped_column(nullable=False)
-    # - Qualified doctors required nighttime.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet kvalifikovanych lekaru v noci
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     qualification_night: Mapped[int] = mapped_column(nullable=False)
-    # - Last update time.
-    # - Define stored database column settings.
+    # - cas posledni zmeny
+    # - nastaveni sloupce ulozeneho v databazi
     updated_at: Mapped[datetime] = mapped_column(
-        # - timezone=True: Store timezone-aware timestamps.
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True),
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         nullable=False,
-        # - server_default: Default generated by database.
+        # - server_default: vychozi hodnota vytvorena databazi
         server_default=func.now(),
-        # - onupdate: Value generated during update.
+        # - onupdate: hodnota vytvorena pri aktualizaci
         onupdate=func.now(),
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Allow settings record ID=1 only.
-        # - name='ck_settings_singleton': Display name.
+        # - povoli pouze zaznam nastaveni s id 1
+        # - name='ck_settings_singleton': zobrazovane jmeno
         CheckConstraint("id = 1", name="ck_settings_singleton"),
-        # - Allow weekdays or weekends only.
+        # - povoli jen pracovni dny nebo vikendy
         CheckConstraint(
-            # - name='ck_settings_coverage': Display name.
+            # - name='ck_settings_coverage': zobrazovane jmeno
             "coverage IN ('weekdays', 'weekends')", name="ck_settings_coverage"
         ),
-        # - Allow week or period only.
+        # - povoli jen tyden nebo obdobi
         CheckConstraint(
-            # - name='ck_settings_limit_scope': Display name.
+            # - name='ck_settings_limit_scope': zobrazovane jmeno
             "limit_scope IN ('week', 'period')", name="ck_settings_limit_scope"
         ),
-        # - Keep staffing counts within capacity.
+        # - udrzi pocty profesi v celkove kapacite
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "day_total BETWEEN 0 AND 100 AND night_total BETWEEN 0 AND 100 AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "day_doctors BETWEEN 0 AND 100 AND night_doctors BETWEEN 0 AND 100 AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "day_nurses BETWEEN 0 AND 100 AND night_nurses BETWEEN 0 AND 100",
-            # - name='ck_settings_staffing_counts': Display name.
+            # - name='ck_settings_staffing_counts': zobrazovane jmeno
             name="ck_settings_staffing_counts",
         ),
-        # - Allow cutoff offset 0..60 days.
+        # - povoli uzaverku 0 az 60 dnu predem
         CheckConstraint(
-            # - name='ck_settings_cutoff_days': Display name.
+            # - name='ck_settings_cutoff_days': zobrazovane jmeno
             "cutoff_days BETWEEN 0 AND 60", name="ck_settings_cutoff_days"
         ),
-        # - Require bounded, ordered shift limits.
+        # - vyzaduje omezene a serazene limity smen
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "min_day BETWEEN 0 AND 31 AND max_day BETWEEN min_day AND 31 AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "min_night BETWEEN 0 AND 31 AND max_night BETWEEN min_night AND 31 AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "min_total BETWEEN 0 AND 62 AND max_total BETWEEN min_total AND 62",
-            # - name='ck_settings_shift_limits': Display name.
+            # - name='ck_settings_shift_limits': zobrazovane jmeno
             name="ck_settings_shift_limits",
         ),
-        # - Allow working hours within 0..744.
+        # - povoli 0 az 744 pracovnich hodin
         CheckConstraint(
-            # - name='ck_settings_max_hours': Display name.
+            # - name='ck_settings_max_hours': zobrazovane jmeno
             "max_hours BETWEEN 0 AND 744", name="ck_settings_max_hours"
         ),
-        # - Allow consecutive shift limits 1..31.
+        # - povoli 1 az 31 smen za sebou
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "max_consecutive_days BETWEEN 1 AND 31 AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "max_consecutive_nights BETWEEN 1 AND 31",
-            # - name='ck_settings_consecutive_limits': Display name.
+            # - name='ck_settings_consecutive_limits': zobrazovane jmeno
             name="ck_settings_consecutive_limits",
         ),
-        # - Require enabled rest >=12 hours.
+        # - zapnuty odpocinek musi byt alespon 12 hodin
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "rest_hours BETWEEN 0 AND 72 AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "(NOT rest_enabled OR rest_hours >= 12)",
-            # - name='ck_settings_rest_hours': Display name.
+            # - name='ck_settings_rest_hours': zobrazovane jmeno
             name="ck_settings_rest_hours",
         ),
-        # - Allow qualified staffing counts 0..100.
+        # - povoli 0 az 100 kvalifikovanych pracovniku
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "qualification_day BETWEEN 0 AND 100 AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "qualification_night BETWEEN 0 AND 100",
-            # - name='ck_settings_qualification_counts': Display name.
+            # - name='ck_settings_qualification_counts': zobrazovane jmeno
             name="ck_settings_qualification_counts",
         ),
-        # - Require qualification for nonzero counts.
+        # - nenulovy pocet vyzaduje zadanou kvalifikaci
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "qualification_id IS NOT NULL OR "
+            # - sql podminka kontrolovana databazi pri zapisu
             "(qualification_day = 0 AND qualification_night = 0)",
-            # - name='ck_settings_qualification_selection': Display name.
+            # - name='ck_settings_qualification_selection': zobrazovane jmeno
             name="ck_settings_qualification_selection",
         ),
     )
 
 
 # === Class: PlanningPeriod ===
-# Maps Python objects to the planning_periods database table.
+# propojuje objekty pythonu s databazovou tabulkou planning_periods.
 class PlanningPeriod(Base):
-    """The API must derive planning.closed from cutoff_date in Europe/Prague.
+    """api odvozuje uzavreni planovani z data uzaverky v casovem pasmu europe/prague.
 
-    Confirm later whether changing cutoff_days recalculates existing periods.
-    """
+        zmena poctu dnu pred uzaverkou neprepocitava existujici ulozene uzaverky."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "planning_periods"
 
-    # - Planning month key.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - klic planovaneho mesice
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     month: Mapped[date] = mapped_column(primary_key=True)
-    # - Last staff request date.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - datum uzaverky pozadavku zamestnancu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     cutoff_date: Mapped[date] = mapped_column(nullable=False)
-    # - Inclusive range start date.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - prvni datum intervalu vcetne
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     from_date: Mapped[date | None] = mapped_column(nullable=True)
-    # - Inclusive range end date.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - posledni datum intervalu vcetne
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     to_date: Mapped[date | None] = mapped_column(nullable=True)
-    # - Currently selected planning period.
-    # - Define stored database column settings.
+    # - prave zvolene planovaci obdobi
+    # - nastaveni sloupce ulozeneho v databazi
     is_selected: Mapped[bool] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
         Boolean, nullable=False, server_default=text("false")
     )
-    # - Record creation time.
-    # - Define stored database column settings.
+    # - cas vytvoreni zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     created_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Require matching, ordered, bounded dates.
+        # - vyzaduje souhlasici, serazena a omezena data
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "(from_date IS NULL AND to_date IS NULL) OR "
+            # - sql podminka kontrolovana databazi pri zapisu
             "(from_date IS NOT NULL AND to_date IS NOT NULL AND from_date <= to_date "
+            # - sql podminka kontrolovana databazi pri zapisu
             "AND to_date - from_date < 366 AND date_trunc('month', from_date)::date = month)",
-            # - name='ck_planning_periods_custom_range': Display name.
+            # - name='ck_planning_periods_custom_range': zobrazovane jmeno
             name="ck_planning_periods_custom_range",
         ),
-        # - Store first-day date for month.
+        # - mesic uklada jako jeho prvni den
         CheckConstraint(
-            # - name='ck_planning_periods_month_start': Display name.
+            # - name='ck_planning_periods_month_start': zobrazovane jmeno
             "EXTRACT(DAY FROM month) = 1", name="ck_planning_periods_month_start"
         ),
-        # - Require cutoff before planning starts.
+        # - uzaverka musi byt pred zacatkem planovani
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "cutoff_date <= COALESCE(from_date, month)",
-            # - name='ck_planning_periods_cutoff_date': Display name.
+            # - name='ck_planning_periods_cutoff_date': zobrazovane jmeno
             name="ck_planning_periods_cutoff_date",
         ),
-        # - Database index for selected columns.
+        # - databazovy index vybranych sloupcu
         Index(
+            # - textova hodnota zapsana primo v kodu
             "uq_planning_periods_selected",
+            # - textova hodnota zapsana primo v kodu
             "is_selected",
-            # - unique=True: Reject repeated database values.
+            # - unique=true: zakaze opakovane databazove hodnoty
             unique=True,
-            # - postgresql_where: PostgreSQL index filtering condition.
+            # - postgresql_where: podminka pro castecny index postgresql
             postgresql_where=text("is_selected"),
         ),
     )
 
 
 # === Class: GenerationJob ===
-# Maps Python objects to the generation_jobs database table.
+# propojuje objekty pythonu s databazovou tabulkou generation_jobs.
 class GenerationJob(Base):
-    """A job retains its original inputs while services mark changed inputs stale.
+    """uloha uchovava puvodni vstupy; pri jejich zmene ji sluzby oznaci jako zastaralou.
 
-    Job.found is the sum of worker counters. Job.target is solution_limit for
-    LIMIT mode and null otherwise. Neither derived value needs another column.
-    """
+        pocet nalezenych reseni je souctem pocitadel procesu. cil je limit reseni
+        v rezimu limit, jinak null. odvozene hodnoty nepotrebuji dalsi sloupec."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "generation_jobs"
 
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Linked planning month.
-    # - Define stored database column settings.
+    # - propojeny planovany mesic
+    # - nastaveni sloupce ulozeneho v databazi
     period_month: Mapped[date] = mapped_column(
-        # - ForeignKey: Link to planning_periods.month.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na planning_periods.month
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("planning_periods.month"), nullable=False, index=True
     )
-    # - Creating account identifier.
-    # - Define stored database column settings.
-    # - ForeignKey: Link to users.id.
-    # - nullable=False: Reject database NULL.
+    # - identifikator autora vypoctu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - foreignkey: odkaz na users.id
+    # - nullable=false: nepovoli databazovou hodnotu null
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
-    # - Processing or generation mode.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - rezim zpracovani nebo generovani
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     mode: Mapped[str] = mapped_column(String(10), nullable=False)
-    # - Requested worker process count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet pracovnich procesu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     processes: Mapped[int] = mapped_column(nullable=False)
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     solution_limit: Mapped[int | None] = mapped_column(nullable=True)
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     timeout_seconds: Mapped[int | None] = mapped_column(nullable=True)
-    # - Current record state.
-    # - Define stored database column settings.
+    # - aktualni stav zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     status: Mapped[str] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default='running': Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default='running': vychozi hodnota vytvorena databazi
         String(10), nullable=False, server_default="running"
     )
-    # - Inputs changed after generation started.
-    # - Define stored database column settings.
+    # - vstupy se zmenily po spusteni generovani
+    # - nastaveni sloupce ulozeneho v databazi
     stale: Mapped[bool] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
         Boolean, nullable=False, server_default=text("false")
     )
-    # - Saved generation input data.
-    # - Define stored database column settings.
+    # - ulozena vstupni data generovani
+    # - nastaveni sloupce ulozeneho v databazi
     input_snapshot: Mapped[dict[str, Any]] = mapped_column(
-        # - nullable=False: Reject database NULL.
+        # - nullable=false: nepovoli databazovou hodnotu null
         JSONB(none_as_null=True), nullable=False
     )
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # - Stored elapsed running milliseconds.
-    # - Define stored database column settings.
+    # - ulozeny cas behu v milisekundach
+    # - nastaveni sloupce ulozeneho v databazi
     elapsed_ms: Mapped[int] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default='0': Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default='0': vychozi hodnota vytvorena databazi
         BigInteger, nullable=False, server_default="0"
     )
-    # - Most recent resume time.
-    # - Define stored database column settings.
+    # - cas posledniho obnoveni behu
+    # - nastaveni sloupce ulozeneho v databazi
     resumed_at: Mapped[datetime | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=true: povoli databazovou hodnotu null
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=True
     )
-    # - Generation start time.
-    # - Define stored database column settings.
+    # - cas spusteni generovani
+    # - nastaveni sloupce ulozeneho v databazi
     started_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    # - Generation finish time.
-    # - Define stored database column settings.
+    # - cas dokonceni generovani
+    # - nastaveni sloupce ulozeneho v databazi
     finished_at: Mapped[datetime | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=true: povoli databazovou hodnotu null
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=True
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Allow UNLIMITED, LIMIT, or TIMEOUT.
+        # - povoli rezim bez limitu, s poctem nebo s casem
         CheckConstraint(
-            # - name='ck_generation_jobs_mode': Display name.
+            # - name='ck_generation_jobs_mode': zobrazovane jmeno
             "mode IN ('UNLIMITED', 'LIMIT', 'TIMEOUT')", name="ck_generation_jobs_mode"
         ),
-        # - Allow 1..32 generation worker processes.
+        # - povoli 1 az 32 pracovnich procesu
         CheckConstraint(
-            # - name='ck_generation_jobs_processes': Display name.
+            # - name='ck_generation_jobs_processes': zobrazovane jmeno
             "processes BETWEEN 1 AND 32", name="ck_generation_jobs_processes"
         ),
-        # - Require options matching generation mode.
+        # - vyzaduje volby odpovidajici rezimu generovani
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "(mode = 'UNLIMITED' AND solution_limit IS NULL AND timeout_seconds IS NULL) OR "
+            # - sql podminka kontrolovana databazi pri zapisu
             "(mode = 'LIMIT' AND solution_limit IS NOT NULL AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "solution_limit BETWEEN 1 AND 100 AND timeout_seconds IS NULL) OR "
+            # - sql podminka kontrolovana databazi pri zapisu
             "(mode = 'TIMEOUT' AND timeout_seconds IS NOT NULL AND "
+            # - sql podminka kontrolovana databazi pri zapisu
             "timeout_seconds BETWEEN 1 AND 3600 AND solution_limit IS NULL)",
-            # - name: Display name.
+            # - name: zobrazovane jmeno
             name="ck_generation_jobs_mode_configuration",
         ),
-        # - Allow defined generation states only.
+        # - povoli jen definovane stavy generovani
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "status IN ('running', 'paused', 'completed', 'stopped', 'failed')",
-            # - name='ck_generation_jobs_status': Display name.
+            # - name='ck_generation_jobs_status': zobrazovane jmeno
             name="ck_generation_jobs_status",
         ),
-        # - Require snapshot as JSON object.
+        # - vyzaduje snimek vstupu jako objekt json
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "jsonb_typeof(input_snapshot) = 'object'",
-            # - name='ck_generation_jobs_snapshot_object': Display name.
+            # - name='ck_generation_jobs_snapshot_object': zobrazovane jmeno
             name="ck_generation_jobs_snapshot_object",
         ),
-        # - Reject negative elapsed running time.
-        # - name='ck_generation_jobs_elapsed': Display name.
+        # - zakaze zaporny uplynuly cas behu
+        # - name='ck_generation_jobs_elapsed': zobrazovane jmeno
         CheckConstraint("elapsed_ms >= 0", name="ck_generation_jobs_elapsed"),
-        # - Require finish at/after start time.
+        # - dokonceni nesmi predchazet spusteni
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "finished_at IS NULL OR finished_at >= started_at",
-            # - name='ck_generation_jobs_finish_time': Display name.
+            # - name='ck_generation_jobs_finish_time': zobrazovane jmeno
             name="ck_generation_jobs_finish_time",
         ),
-        # - Database index for selected columns.
+        # - databazovy index vybranych sloupcu
         Index(
+            # - textova hodnota zapsana primo v kodu
             "uq_generation_jobs_active",
+            # - textova hodnota zapsana primo v kodu
             text("(true)"),
-            # - unique=True: Reject repeated database values.
+            # - unique=true: zakaze opakovane databazove hodnoty
             unique=True,
-            # - postgresql_where: PostgreSQL index filtering condition.
+            # - postgresql_where: podminka pro castecny index postgresql
             postgresql_where=text("status IN ('running', 'paused')"),
         ),
     )
 
 
 # === Class: GenerationWorker ===
-# Maps Python objects to the generation_workers database table.
+# propojuje objekty pythonu s databazovou tabulkou generation_workers.
 class GenerationWorker(Base):
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "generation_workers"
 
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Parent generation job identifier.
-    # - Define stored database column settings.
+    # - identifikator nadrazeneho vypoctu
+    # - nastaveni sloupce ulozeneho v databazi
     job_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to generation_jobs.id.
-        # - nullable=False: Reject database NULL.
+        # - foreignkey: odkaz na generation_jobs.id
+        # - nullable=false: nepovoli databazovou hodnotu null
         ForeignKey("generation_jobs.id"), nullable=False
     )
-    # - Worker number within job.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - poradove cislo procesu ve vypoctu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     worker_no: Mapped[int] = mapped_column(nullable=False)
-    # - Current record state.
-    # - Define stored database column settings.
+    # - aktualni stav zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     status: Mapped[str] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default='queued': Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default='queued': vychozi hodnota vytvorena databazi
         String(12), nullable=False, server_default="queued"
     )
-    # - Number of saved solutions.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
-    # - server_default='0': Default generated by database.
+    # - pocet ulozenych reseni
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
+    # - server_default='0': vychozi hodnota vytvorena databazi
     found: Mapped[int] = mapped_column(nullable=False, server_default="0")
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Require unique column value combinations.
-        # - name='uq_generation_workers_job_number': Display name.
+        # - vyzaduje jedinecnost kombinace sloupcu
+        # - name='uq_generation_workers_job_number': zobrazovane jmeno
         UniqueConstraint("job_id", "worker_no", name="uq_generation_workers_job_number"),
-        # - Allow worker numbers 1..32 only.
+        # - povoli jen cisla procesu 1 az 32
         CheckConstraint(
-            # - name='ck_generation_workers_number': Display name.
+            # - name='ck_generation_workers_number': zobrazovane jmeno
             "worker_no BETWEEN 1 AND 32", name="ck_generation_workers_number"
         ),
-        # - Allow defined worker states only.
+        # - povoli jen definovane stavy procesu
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "status IN ('queued', 'running', 'paused', 'completed', 'stopped', 'failed')",
-            # - name='ck_generation_workers_status': Display name.
+            # - name='ck_generation_workers_status': zobrazovane jmeno
             name="ck_generation_workers_status",
         ),
-        # - Reject negative saved solution counts.
-        # - name='ck_generation_workers_found': Display name.
+        # - zakaze zaporny pocet ulozenych reseni
+        # - name='ck_generation_workers_found': zobrazovane jmeno
         CheckConstraint("found >= 0", name="ck_generation_workers_found"),
     )
 
 
 # === Class: Schedule ===
-# Maps Python objects to the schedules database table.
+# propojuje objekty pythonu s databazovou tabulkou schedules.
 class Schedule(Base):
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "schedules"
 
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Linked planning month.
-    # - Define stored database column settings.
+    # - propojeny planovany mesic
+    # - nastaveni sloupce ulozeneho v databazi
     period_month: Mapped[date] = mapped_column(
-        # - ForeignKey: Link to planning_periods.month.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na planning_periods.month
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("planning_periods.month"), nullable=False, index=True
     )
-    # - Parent generation job identifier.
-    # - Define stored database column settings.
+    # - identifikator nadrazeneho vypoctu
+    # - nastaveni sloupce ulozeneho v databazi
     job_id: Mapped[int | None] = mapped_column(
-        # - ForeignKey: Link to generation_jobs.id.
-        # - nullable=True: Allow database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na generation_jobs.id
+        # - nullable=true: povoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("generation_jobs.id"), nullable=True, index=True
     )
-    # - Display name.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - zobrazovane jmeno
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    # - Current record state.
-    # - Define stored database column settings.
+    # - aktualni stav zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     status: Mapped[str] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default='draft': Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default='draft': vychozi hodnota vytvorena databazi
         String(9), nullable=False, server_default="draft"
     )
-    # - Creating account identifier.
-    # - Define stored database column settings.
-    # - ForeignKey: Link to users.id.
-    # - nullable=False: Reject database NULL.
+    # - identifikator autora vypoctu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - foreignkey: odkaz na users.id
+    # - nullable=false: nepovoli databazovou hodnotu null
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
-    # - Publishing manager identifier.
-    # - Define stored database column settings.
+    # - identifikator zverejnujiciho vedouciho
+    # - nastaveni sloupce ulozeneho v databazi
     published_by: Mapped[int | None] = mapped_column(
-        # - ForeignKey: Link to users.id.
-        # - nullable=True: Allow database NULL.
+        # - foreignkey: odkaz na users.id
+        # - nullable=true: povoli databazovou hodnotu null
         ForeignKey("users.id"), nullable=True
     )
-    # - Record creation time.
-    # - Define stored database column settings.
+    # - cas vytvoreni zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     created_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    # - Schedule publication time.
-    # - Define stored database column settings.
+    # - cas zverejneni rozpisu
+    # - nastaveni sloupce ulozeneho v databazi
     published_at: Mapped[datetime | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=true: povoli databazovou hodnotu null
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=True
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Require nonempty trimmed schedule name.
-        # - name='ck_schedules_name_not_blank': Display name.
+        # - vyzaduje neprazdny nazev rozpisu bez okrajnich mezer
+        # - name='ck_schedules_name_not_blank': zobrazovane jmeno
         CheckConstraint("length(btrim(name)) > 0", name="ck_schedules_name_not_blank"),
-        # - Allow draft or published only.
-        # - name='ck_schedules_status': Display name.
+        # - povoli jen navrh nebo zverejneny rozpis
+        # - name='ck_schedules_status': zobrazovane jmeno
         CheckConstraint("status IN ('draft', 'published')", name="ck_schedules_status"),
-        # - Require metadata for published schedules.
+        # - zverejneny rozpis vyzaduje udaje zverejneni
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "(status = 'draft' AND published_by IS NULL AND published_at IS NULL) OR "
+            # - sql podminka kontrolovana databazi pri zapisu
             "(status = 'published' AND published_by IS NOT NULL AND published_at IS NOT NULL)",
-            # - name='ck_schedules_publication_metadata': Display name.
+            # - name='ck_schedules_publication_metadata': zobrazovane jmeno
             name="ck_schedules_publication_metadata",
         ),
-        # - Require publication at/after creation time.
+        # - zverejneni nesmi predchazet vytvoreni
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "published_at IS NULL OR published_at >= created_at",
-            # - name='ck_schedules_publication_time': Display name.
+            # - name='ck_schedules_publication_time': zobrazovane jmeno
             name="ck_schedules_publication_time",
         ),
-        # - Database index for selected columns.
+        # - databazovy index vybranych sloupcu
         Index(
+            # - textova hodnota zapsana primo v kodu
             "uq_schedules_published_period",
+            # - textova hodnota zapsana primo v kodu
             "period_month",
-            # - unique=True: Reject repeated database values.
+            # - unique=true: zakaze opakovane databazove hodnoty
             unique=True,
-            # - postgresql_where: PostgreSQL index filtering condition.
+            # - postgresql_where: podminka pro castecny index postgresql
             postgresql_where=text("status = 'published'"),
         ),
     )
 
 
 # === Class: Shift ===
-# Maps Python objects to the shifts database table.
+# propojuje objekty pythonu s databazovou tabulkou shifts.
 class Shift(Base):
-    """Shift times are derived from date/type using the current frontend hours."""
+    """casy smeny se odvozuji z data a typu podle aktualnich hodin frontendu."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "shifts"
 
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Parent schedule identifier.
-    # - Define stored database column settings.
+    # - identifikator nadrazeneho rozpisu
+    # - nastaveni sloupce ulozeneho v databazi
     schedule_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to schedules.id.
-        # - nullable=False: Reject database NULL.
+        # - foreignkey: odkaz na schedules.id
+        # - nullable=false: nepovoli databazovou hodnotu null
         ForeignKey("schedules.id"), nullable=False
     )
-    # - Calendar date of shift.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - kalendarni datum smeny
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     shift_date: Mapped[date] = mapped_column(nullable=False)
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     type: Mapped[str] = mapped_column(String(5), nullable=False)
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Require unique column value combinations.
+        # - vyzaduje jedinecnost kombinace sloupcu
         UniqueConstraint(
-            # - name='uq_shifts_schedule_date_type': Display name.
+            # - name='uq_shifts_schedule_date_type': zobrazovane jmeno
             "schedule_id", "shift_date", "type", name="uq_shifts_schedule_date_type"
         ),
-        # - Allow day or night only.
-        # - name='ck_shifts_type': Display name.
+        # - povoli jen denni nebo nocni smenu
+        # - name='ck_shifts_type': zobrazovane jmeno
         CheckConstraint("type IN ('day', 'night')", name="ck_shifts_type"),
     )
 
 
 # === Class: Assignment ===
-# Maps Python objects to the assignments database table.
+# propojuje objekty pythonu s databazovou tabulkou assignments.
 class Assignment(Base):
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "assignments"
 
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Related shift identifier.
-    # - Define stored database column settings.
-    # - ForeignKey: Link to shifts.id.
-    # - nullable=False: Reject database NULL.
+    # - identifikator souvisejici smeny
+    # - nastaveni sloupce ulozeneho v databazi
+    # - foreignkey: odkaz na shifts.id
+    # - nullable=false: nepovoli databazovou hodnotu null
     shift_id: Mapped[int] = mapped_column(ForeignKey("shifts.id"), nullable=False)
-    # - Employee account identifier.
-    # - Define stored database column settings.
+    # - identifikator uctu zamestnance
+    # - nastaveni sloupce ulozeneho v databazi
     employee_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na employees.user_id
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("employees.user_id"), nullable=False, index=True
     )
-    # - Assigning account identifier.
-    # - Define stored database column settings.
-    # - ForeignKey: Link to users.id.
-    # - nullable=False: Reject database NULL.
+    # - identifikator prirazujiciho uctu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - foreignkey: odkaz na users.id
+    # - nullable=false: nepovoli databazovou hodnotu null
     assigned_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
-    # - Record creation time.
-    # - Define stored database column settings.
+    # - cas vytvoreni zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     created_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Require unique column value combinations.
-        # - name='uq_assignments_shift_employee': Display name.
+        # - vyzaduje jedinecnost kombinace sloupcu
+        # - name='uq_assignments_shift_employee': zobrazovane jmeno
         UniqueConstraint("shift_id", "employee_id", name="uq_assignments_shift_employee"),
     )
 
 
 # === Class: Swap ===
-# Maps Python objects to the swaps database table.
+# propojuje objekty pythonu s databazovou tabulkou swaps.
 class Swap(Base):
-    """Ownership is recorded separately from assignments changed by acceptance."""
+    """vlastnictvi nabidky je oddelene od prirazeni zmenenych prijetim vymeny."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "swaps"
 
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Exchange sender identifier.
-    # - Define stored database column settings.
+    # - identifikator odesilatele nabidky vymeny
+    # - nastaveni sloupce ulozeneho v databazi
     sender_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na employees.user_id
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("employees.user_id"), nullable=False, index=True
     )
-    # - Sender offered shift identifier.
-    # - Define stored database column settings.
+    # - identifikator nabizene smeny odesilatele
+    # - nastaveni sloupce ulozeneho v databazi
     offered_shift_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to shifts.id.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na shifts.id
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("shifts.id"), nullable=False, index=True
     )
-    # - Current record state.
-    # - Define stored database column settings.
+    # - aktualni stav zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     status: Mapped[str] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default='pending': Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default='pending': vychozi hodnota vytvorena databazi
         String(9), nullable=False, server_default="pending"
     )
-    # - Record creation time.
-    # - Define stored database column settings.
+    # - cas vytvoreni zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     created_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    # - Exchange completion time.
-    # - Define stored database column settings.
+    # - cas uzavreni vymeny
+    # - nastaveni sloupce ulozeneho v databazi
     resolved_at: Mapped[datetime | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=true: povoli databazovou hodnotu null
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=True
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Allow defined exchange states only.
+        # - povoli jen definovane stavy vymeny
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "status IN ('pending', 'accepted', 'rejected', 'cancelled')",
-            # - name='ck_swaps_status': Display name.
+            # - name='ck_swaps_status': zobrazovane jmeno
             name="ck_swaps_status",
         ),
-        # - Require resolved exchange completion time.
+        # - uzavrena vymena vyzaduje cas dokonceni
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "(status = 'pending' AND resolved_at IS NULL) OR "
+            # - sql podminka kontrolovana databazi pri zapisu
             "(status <> 'pending' AND resolved_at IS NOT NULL)",
-            # - name='ck_swaps_resolution_metadata': Display name.
+            # - name='ck_swaps_resolution_metadata': zobrazovane jmeno
             name="ck_swaps_resolution_metadata",
         ),
-        # - Require completion at/after creation time.
+        # - dokonceni nesmi predchazet vytvoreni
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "resolved_at IS NULL OR resolved_at >= created_at",
-            # - name='ck_swaps_resolution_time': Display name.
+            # - name='ck_swaps_resolution_time': zobrazovane jmeno
             name="ck_swaps_resolution_time",
         ),
     )
 
 
 # === Class: SwapCandidate ===
-# Maps Python objects to the swap_candidates database table.
+# propojuje objekty pythonu s databazovou tabulkou swap_candidates.
 class SwapCandidate(Base):
-    """Keep each recipient and target shift together, including declined offers.
+    """kazdy prijemce zustava propojeny se svou cilovou smenou i pri odmitnuti.
 
-    Serializers must build both ID arrays in position order. Management's
-    accepted-swap history must project only the winning pair; staff history
-    retains all candidates.
-    """
+        prevod do odpovedi sestavuje oba seznamy identifikatoru ve stejnem poradi.
+        historie prijatych vymen pro vedeni obsahuje jen viteznou dvojici;
+        historie zamestnance uchovava vsechny kandidaty."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "swap_candidates"
 
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Parent exchange offer identifier.
-    # - Define stored database column settings.
-    # - ForeignKey: Link to swaps.id.
-    # - nullable=False: Reject database NULL.
+    # - identifikator nadrazene nabidky vymeny
+    # - nastaveni sloupce ulozeneho v databazi
+    # - foreignkey: odkaz na swaps.id
+    # - nullable=false: nepovoli databazovou hodnotu null
     swap_id: Mapped[int] = mapped_column(ForeignKey("swaps.id"), nullable=False)
-    # - Recipient order within offer.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - poradi prijemce v nabidce
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     position: Mapped[int] = mapped_column(nullable=False)
-    # - Exchange recipient identifier.
-    # - Define stored database column settings.
+    # - identifikator prijemce nabidky vymeny
+    # - nastaveni sloupce ulozeneho v databazi
     recipient_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na employees.user_id
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("employees.user_id"), nullable=False, index=True
     )
-    # - Recipient target shift identifier.
-    # - Define stored database column settings.
+    # - identifikator cilove smeny prijemce
+    # - nastaveni sloupce ulozeneho v databazi
     target_shift_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to shifts.id.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na shifts.id
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("shifts.id"), nullable=False, index=True
     )
-    # - Current record state.
-    # - Define stored database column settings.
+    # - aktualni stav zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     status: Mapped[str] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default='pending': Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default='pending': vychozi hodnota vytvorena databazi
         String(9), nullable=False, server_default="pending"
     )
-    # - Recipient response time.
-    # - Define stored database column settings.
+    # - cas odpovedi prijemce
+    # - nastaveni sloupce ulozeneho v databazi
     responded_at: Mapped[datetime | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=true: povoli databazovou hodnotu null
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=True
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Require unique column value combinations.
-        # - name='uq_swap_candidates_recipient': Display name.
+        # - vyzaduje jedinecnost kombinace sloupcu
+        # - name='uq_swap_candidates_recipient': zobrazovane jmeno
         UniqueConstraint("swap_id", "recipient_id", name="uq_swap_candidates_recipient"),
-        # - Require unique column value combinations.
-        # - name='uq_swap_candidates_position': Display name.
+        # - vyzaduje jedinecnost kombinace sloupcu
+        # - name='uq_swap_candidates_position': zobrazovane jmeno
         UniqueConstraint("swap_id", "position", name="uq_swap_candidates_position"),
-        # - Require nonnegative recipient order number.
-        # - name='ck_swap_candidates_position': Display name.
+        # - vyzaduje nezaporne poradi prijemce
+        # - name='ck_swap_candidates_position': zobrazovane jmeno
         CheckConstraint("position >= 0", name="ck_swap_candidates_position"),
-        # - Allow defined recipient states only.
+        # - povoli jen definovane stavy prijemce
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "status IN ('pending', 'accepted', 'rejected', 'cancelled')",
-            # - name='ck_swap_candidates_status': Display name.
+            # - name='ck_swap_candidates_status': zobrazovane jmeno
             name="ck_swap_candidates_status",
         ),
-        # - Require timestamp for acceptance/rejection.
+        # - souhlas nebo odmitnuti vyzaduje cas odpovedi
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "status NOT IN ('accepted', 'rejected') OR responded_at IS NOT NULL",
-            # - name='ck_swap_candidates_response_time': Display name.
+            # - name='ck_swap_candidates_response_time': zobrazovane jmeno
             name="ck_swap_candidates_response_time",
         ),
-        # - Disallow response time while pending.
+        # - cekajici nabidka nesmi mit cas odpovedi
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "status <> 'pending' OR responded_at IS NULL",
-            # - name='ck_swap_candidates_pending_response': Display name.
+            # - name='ck_swap_candidates_pending_response': zobrazovane jmeno
             name="ck_swap_candidates_pending_response",
         ),
-        # - Database index for selected columns.
+        # - databazovy index vybranych sloupcu
         Index(
+            # - textova hodnota zapsana primo v kodu
             "uq_swap_candidates_accepted",
+            # - textova hodnota zapsana primo v kodu
             "swap_id",
-            # - unique=True: Reject repeated database values.
+            # - unique=true: zakaze opakovane databazove hodnoty
             unique=True,
-            # - postgresql_where: PostgreSQL index filtering condition.
+            # - postgresql_where: podminka pro castecny index postgresql
             postgresql_where=text("status = 'accepted'"),
         ),
     )
 
 
 # === Class: AuthSession ===
-# Maps Python objects to the auth_sessions database table.
+# propojuje objekty pythonu s databazovou tabulkou auth_sessions.
 class AuthSession(Base):
-    """Short-lived opaque access tokens; raw values exist only in HttpOnly cookies."""
+    """kratkodobe nahodne pristupove tokeny; puvodni hodnoty existuji jen v cookie s ochranou httponly."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "auth_sessions"
 
-    # - Stored token digest.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - ulozeny otisk tokenu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
-    # - Linked account identifier.
-    # - Define stored database column settings.
+    # - identifikator propojeneho uctu
+    # - nastaveni sloupce ulozeneho v databazi
     user_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to users.id.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na users.id
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("users.id"), nullable=False, index=True
     )
-    # - Stored CSRF token digest.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - ulozeny otisk csrf tokenu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     csrf_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    # - Account state digest.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - otisk aktualniho stavu uctu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     credential_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    # - Record creation time.
-    # - Define stored database column settings.
+    # - cas vytvoreni zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     created_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    # - Absolute expiration time.
-    # - Define stored database column settings.
+    # - pevny cas vyprseni platnosti
+    # - nastaveni sloupce ulozeneho v databazi
     expires_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False, index=True
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Require expiry strictly after creation.
-        # - name='ck_auth_sessions_expiry': Display name.
+        # - konec platnosti musi byt po vytvoreni
+        # - name='ck_auth_sessions_expiry': zobrazovane jmeno
         CheckConstraint("expires_at > created_at", name="ck_auth_sessions_expiry"),
     )
 
 
 # === Class: RefreshToken ===
-# Maps Python objects to the refresh_tokens database table.
+# propojuje objekty pythonu s databazovou tabulkou refresh_tokens.
 class RefreshToken(Base):
-    """Rotating refresh history, retained until the original family expiry.
+    """historie postupne menenych obnovovacich tokenu do puvodniho konce platnosti rodiny.
 
-    access_token_hash is historical: the referenced access row is removed during
-    rotation, so it intentionally has no FK to auth_sessions.
-    """
+        access_token_hash je historicky udaj: odpovidajici pristupovy radek se pri
+        obnoveni odstrani, proto zde zamerne neni cizi klic do auth_sessions."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "refresh_tokens"
 
-    # - Stored token digest.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - ulozeny otisk tokenu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
-    # - One login session family.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
-    # - index=True: Create lookup index.
+    # - rodina tokenu jednoho prihlaseni
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
+    # - index=true: vytvori index pro vyhledavani
     family_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
-    # - Linked account identifier.
-    # - Define stored database column settings.
+    # - identifikator propojeneho uctu
+    # - nastaveni sloupce ulozeneho v databazi
     user_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to users.id.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na users.id
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("users.id"), nullable=False, index=True
     )
-    # - Linked access token digest.
-    # - Define stored database column settings.
+    # - otisk propojeneho pristupoveho tokenu
+    # - nastaveni sloupce ulozeneho v databazi
     access_token_hash: Mapped[str] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         String(64), nullable=False, index=True
     )
-    # - Stored CSRF token digest.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - ulozeny otisk csrf tokenu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     csrf_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    # - Account state digest.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - otisk aktualniho stavu uctu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     credential_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    # - Record creation time.
-    # - Define stored database column settings.
+    # - cas vytvoreni zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
     created_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False
     )
-    # - Absolute expiration time.
-    # - Define stored database column settings.
+    # - pevny cas vyprseni platnosti
+    # - nastaveni sloupce ulozeneho v databazi
     expires_at: Mapped[datetime] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=False, index=True
     )
-    # - Refresh token consumption time.
-    # - Define stored database column settings.
+    # - cas pouziti obnovovaciho tokenu
+    # - nastaveni sloupce ulozeneho v databazi
     used_at: Mapped[datetime | None] = mapped_column(
-        # - nullable=True: Allow database NULL.
-        # - timezone=True: Store timezone-aware timestamps.
+        # - nullable=true: povoli databazovou hodnotu null
+        # - timezone=true: uklada casy s casovym pasmem
         DateTime(timezone=True), nullable=True
     )
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Require expiry strictly after creation.
-        # - name='ck_refresh_tokens_expiry': Display name.
+        # - konec platnosti musi byt po vytvoreni
+        # - name='ck_refresh_tokens_expiry': zobrazovane jmeno
         CheckConstraint("expires_at > created_at", name="ck_refresh_tokens_expiry"),
-        # - Require consumption at/after creation time.
+        # - pouziti nesmi predchazet vytvoreni
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "used_at IS NULL OR used_at >= created_at",
-            # - name='ck_refresh_tokens_use_time': Display name.
+            # - name='ck_refresh_tokens_use_time': zobrazovane jmeno
             name="ck_refresh_tokens_use_time",
         ),
-        # - Database index for selected columns.
+        # - databazovy index vybranych sloupcu
         Index(
+            # - textova hodnota zapsana primo v kodu
             "uq_refresh_tokens_active_family",
+            # - textova hodnota zapsana primo v kodu
             "family_id",
-            # - unique=True: Reject repeated database values.
+            # - unique=true: zakaze opakovane databazove hodnoty
             unique=True,
-            # - postgresql_where: PostgreSQL index filtering condition.
+            # - postgresql_where: podminka pro castecny index postgresql
             postgresql_where=text("used_at IS NULL"),
+            # - sqlite_where: podminka castecneho indexu pro sqlite
             sqlite_where=text("used_at IS NULL"),
         ),
     )
 
 
 # === Class: CoverageProfile ===
-# Maps Python objects to the coverage_profiles database table.
+# propojuje objekty pythonu s databazovou tabulkou coverage_profiles.
 class CoverageProfile(Base):
-    """Independent staffing for weekday/weekend and day/night combinations."""
+    """nezavisle obsazeni pro kombinace pracovniho dne nebo vikendu a denni nebo nocni smeny."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "coverage_profiles"
-    # - Weekday or weekend category.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - pracovni den nebo vikend
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     day_kind: Mapped[str] = mapped_column(String(8), primary_key=True)
-    # - Day, night, or both.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - denni, nocni nebo oba typy
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     shift_type: Mapped[str] = mapped_column(String(5), primary_key=True)
-    # - Required total staffing.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany celkovy pocet pracovniku
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     total: Mapped[int] = mapped_column(nullable=False)
-    # - Required doctor count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet lekaru
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     doctors: Mapped[int] = mapped_column(nullable=False)
-    # - Required nurse count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - pozadovany pocet sester
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     nurses: Mapped[int] = mapped_column(nullable=False)
-    # - Linked qualification identifier.
-    # - Define stored database column settings.
+    # - identifikator prirazene kvalifikace
+    # - nastaveni sloupce ulozeneho v databazi
     qualification_id: Mapped[int | None] = mapped_column(
-        # - ForeignKey: Link to qualifications.id.
-        # - nullable=True: Allow database NULL.
+        # - foreignkey: odkaz na qualifications.id
+        # - nullable=true: povoli databazovou hodnotu null
         ForeignKey("qualifications.id"), nullable=True
     )
-    # - Required qualified doctor count.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
-    # - server_default='0': Default generated by database.
+    # - pozadovany pocet kvalifikovanych lekaru
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
+    # - server_default='0': vychozi hodnota vytvorena databazi
     qualification_count: Mapped[int] = mapped_column(nullable=False, server_default="0")
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Allow valid staffing profile categories.
+        # - povoli platne kategorie profilu obsazeni
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "day_kind IN ('weekdays', 'weekends') AND shift_type IN ('day', 'night')",
-            # - name='ck_coverage_profiles_kind': Display name.
+            # - name='ck_coverage_profiles_kind': zobrazovane jmeno
             name="ck_coverage_profiles_kind",
         ),
-        # - Keep staffing minima within total.
+        # - minima profesi musi zapadnout do celku
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "total BETWEEN 0 AND 100 AND doctors >= 0 AND nurses >= 0 AND doctors + nurses <= total AND qualification_count BETWEEN 0 AND total AND qualification_count + nurses <= total",
-            # - name='ck_coverage_profiles_counts': Display name.
+            # - name='ck_coverage_profiles_counts': zobrazovane jmeno
             name="ck_coverage_profiles_counts",
         ),
-        # - Require qualification for nonzero count.
+        # - nenulovy pocet vyzaduje kvalifikaci
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "qualification_id IS NOT NULL OR qualification_count = 0",
-            # - name='ck_coverage_profiles_qualification': Display name.
+            # - name='ck_coverage_profiles_qualification': zobrazovane jmeno
             name="ck_coverage_profiles_qualification",
         ),
     )
 
 
 # === Class: LimitRule ===
-# Maps Python objects to the limit_rules database table.
+# propojuje objekty pythonu s databazovou tabulkou limit_rules.
 class LimitRule(Base):
-    """Global (employee_id NULL) or individual limits, optionally date bounded."""
+    """globalni limity s employee_id null nebo osobni limity, pripadne omezene datem."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "limit_rules"
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Employee account identifier.
-    # - Define stored database column settings.
+    # - identifikator uctu zamestnance
+    # - nastaveni sloupce ulozeneho v databazi
     employee_id: Mapped[int | None] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
-        # - nullable=True: Allow database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na employees.user_id
+        # - nullable=true: povoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("employees.user_id"), nullable=True, index=True
     )
-    # - Weekly or period limits.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - limity za tyden nebo obdobi
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     scope: Mapped[str] = mapped_column(String(6), nullable=False)
-    # - Inclusive range start date.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - prvni datum intervalu vcetne
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     from_date: Mapped[date | None] = mapped_column(nullable=True)
-    # - Inclusive range end date.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - posledni datum intervalu vcetne
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     to_date: Mapped[date | None] = mapped_column(nullable=True)
-    # - Minimum day shift count.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nejmensi pocet dennich smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     min_day: Mapped[int | None] = mapped_column(nullable=True)
-    # - Maximum day shift count.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nejvetsi pocet dennich smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     max_day: Mapped[int | None] = mapped_column(nullable=True)
-    # - Minimum night shift count.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nejmensi pocet nocnich smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     min_night: Mapped[int | None] = mapped_column(nullable=True)
-    # - Maximum night shift count.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nejvetsi pocet nocnich smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     max_night: Mapped[int | None] = mapped_column(nullable=True)
-    # - Minimum total shift count.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nejmensi celkovy pocet smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     min_total: Mapped[int | None] = mapped_column(nullable=True)
-    # - Maximum total shift count.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nejvetsi celkovy pocet smen
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     max_total: Mapped[int | None] = mapped_column(nullable=True)
-    # - Maximum consecutive day shifts.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nejvetsi pocet dennich smen za sebou
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     max_consecutive_days: Mapped[int | None] = mapped_column(nullable=True)
-    # - Maximum consecutive night shifts.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nejvetsi pocet nocnich smen za sebou
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     max_consecutive_nights: Mapped[int | None] = mapped_column(nullable=True)
-    # - Maximum working hours.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - nejvetsi pocet pracovnich hodin
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     max_hours: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
-    # - Minimum rest in hours.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - minimalni odpocinek v hodinach
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     rest_hours: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
-    # - Enable minimum rest rule.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - zapne pravidlo minimalniho odpocinku
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     rest_enabled: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    # - Prevent same-day double shifts.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - zakaze dve smeny v jednom dni
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     no_double: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    # - Prevent day after night.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - zakaze denni smenu po nocni
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     no_day_after_night: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Allow week or period only.
-        # - name='ck_limit_rules_scope': Display name.
+        # - povoli jen tyden nebo obdobi
+        # - name='ck_limit_rules_scope': zobrazovane jmeno
         CheckConstraint("scope IN ('week', 'period')", name="ck_limit_rules_scope"),
-        # - Require paired, ordered rule dates.
+        # - vyzaduje obe serazena data pravidla
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "(from_date IS NULL AND to_date IS NULL) OR (from_date IS NOT NULL AND to_date IS NOT NULL AND from_date <= to_date)",
-            # - name='ck_limit_rules_dates': Display name.
+            # - name='ck_limit_rules_dates': zobrazovane jmeno
             name="ck_limit_rules_dates",
         ),
-        # - Reject negative shift/hour limits.
+        # - zakaze zaporne limity smen a hodin
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "min_day >= 0 AND max_day >= 0 AND min_night >= 0 AND max_night >= 0 AND min_total >= 0 AND max_total >= 0 AND max_hours >= 0",
-            # - name='ck_limit_rules_nonnegative': Display name.
+            # - name='ck_limit_rules_nonnegative': zobrazovane jmeno
             name="ck_limit_rules_nonnegative",
         ),
-        # - Require each minimum <= maximum.
+        # - kazde minimum musi byt nejvyse maximum
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "min_day <= max_day AND min_night <= max_night AND min_total <= max_total",
-            # - name='ck_limit_rules_ranges': Display name.
+            # - name='ck_limit_rules_ranges': zobrazovane jmeno
             name="ck_limit_rules_ranges",
         ),
-        # - Keep limits within selected scope.
+        # - udrzi limity v mezich zvoleneho rozsahu
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "COALESCE(min_day, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(max_day, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(min_night, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(max_night, 0) <= CASE WHEN scope = 'week' THEN 7 ELSE 366 END AND COALESCE(min_total, 0) <= CASE WHEN scope = 'week' THEN 14 ELSE 732 END AND COALESCE(max_total, 0) <= CASE WHEN scope = 'week' THEN 14 ELSE 732 END AND COALESCE(max_hours, 0) <= CASE WHEN scope = 'week' THEN 168 ELSE 8784 END",
-            # - name='ck_limit_rules_scope_bounds': Display name.
+            # - name='ck_limit_rules_scope_bounds': zobrazovane jmeno
             name="ck_limit_rules_scope_bounds",
         ),
-        # - Allow consecutive shift limits 1..366.
+        # - povoli 1 az 366 smen za sebou
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "max_consecutive_days BETWEEN 1 AND 366 AND max_consecutive_nights BETWEEN 1 AND 366",
-            # - name='ck_limit_rules_consecutive': Display name.
+            # - name='ck_limit_rules_consecutive': zobrazovane jmeno
             name="ck_limit_rules_consecutive",
         ),
-        # - Require enabled rest >=12 hours.
+        # - zapnuty odpocinek musi byt alespon 12 hodin
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "rest_hours BETWEEN 0 AND 72 AND (rest_enabled IS NOT TRUE OR (rest_hours IS NOT NULL AND rest_hours >= 12))",
-            # - name='ck_limit_rules_rest': Display name.
+            # - name='ck_limit_rules_rest': zobrazovane jmeno
             name="ck_limit_rules_rest",
         ),
     )
 
 
 # === Class: CooperationRule ===
-# Maps Python objects to the cooperation_rules database table.
+# propojuje objekty pythonu s databazovou tabulkou cooperation_rules.
 class CooperationRule(Base):
-    """Dated/weekday/shift-scoped blocks, ANY-of groups, or bounded suspensions."""
+    """zakazy, skupiny alternativnich kolegu a docasna vypnuti omezena datem, dnem nebo smenou."""
 
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "cooperation_rules"
-    # - Record identifier.
-    # - Define stored database column settings.
-    # - primary_key=True: Column identifies its record.
+    # - identifikator zaznamu
+    # - nastaveni sloupce ulozeneho v databazi
+    # - primary_key=true: sloupec jednoznacne urcuje zaznam
     id: Mapped[int] = mapped_column(primary_key=True)
-    # - Employee account identifier.
-    # - Define stored database column settings.
+    # - identifikator uctu zamestnance
+    # - nastaveni sloupce ulozeneho v databazi
     employee_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
-        # - nullable=False: Reject database NULL.
-        # - index=True: Create lookup index.
+        # - foreignkey: odkaz na employees.user_id
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - index=true: vytvori index pro vyhledavani
         ForeignKey("employees.user_id"), nullable=False, index=True
     )
-    # - Blocked or required relation.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
+    # - zakazana nebo pozadovana spoluprace
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
     relation_type: Mapped[str] = mapped_column(String(8), nullable=False)
-    # - Rule activation or suspension.
-    # - Define stored database column settings.
+    # - zapnuti nebo docasne vypnuti pravidla
+    # - nastaveni sloupce ulozeneho v databazi
     enabled: Mapped[bool] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default: Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default: vychozi hodnota vytvorena databazi
         Boolean, nullable=False, server_default=text("true")
     )
-    # - Inclusive range start date.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - prvni datum intervalu vcetne
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     from_date: Mapped[date | None] = mapped_column(nullable=True)
-    # - Inclusive range end date.
-    # - Define stored database column settings.
-    # - nullable=True: Allow database NULL.
+    # - posledni datum intervalu vcetne
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=true: povoli databazovou hodnotu null
     to_date: Mapped[date | None] = mapped_column(nullable=True)
-    # - Day, night, or both.
-    # - Define stored database column settings.
+    # - denni, nocni nebo oba typy
+    # - nastaveni sloupce ulozeneho v databazi
     shift_type: Mapped[str] = mapped_column(
-        # - nullable=False: Reject database NULL.
-        # - server_default='both': Default generated by database.
+        # - nullable=false: nepovoli databazovou hodnotu null
+        # - server_default='both': vychozi hodnota vytvorena databazi
         String(5), nullable=False, server_default="both"
     )
-    # Monday is bit 0; all seven days = 127. No database array is needed.
-    # - Weekday bits, Monday first.
-    # - Define stored database column settings.
-    # - nullable=False: Reject database NULL.
-    # - server_default='127': Default generated by database.
+    # pondeli odpovida bitu 0; vsech sedm dnu ma hodnotu 127, bez databazoveho pole dnu.
+    # - bity dnu, pondeli je prvni
+    # - nastaveni sloupce ulozeneho v databazi
+    # - nullable=false: nepovoli databazovou hodnotu null
+    # - server_default='127': vychozi hodnota vytvorena databazi
     weekdays_mask: Mapped[int] = mapped_column(nullable=False, server_default="127")
-    # - Database checks, indexes, and uniqueness.
+    # - databazove kontroly, indexy a jedinecnost
     __table_args__ = (
-        # - Allow valid relation/shift combinations.
+        # - povoli platne kombinace vazby a smeny
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "relation_type IN ('blocked', 'required') AND shift_type IN ('day', 'night', 'both')",
-            # - name='ck_cooperation_rules_kind': Display name.
+            # - name='ck_cooperation_rules_kind': zobrazovane jmeno
             name="ck_cooperation_rules_kind",
         ),
-        # - Require nonempty weekday bitmask 1..127.
+        # - vyzaduje neprazdnou bitovou masku 1 az 127
         CheckConstraint(
-            # - name='ck_cooperation_rules_weekdays': Display name.
+            # - name='ck_cooperation_rules_weekdays': zobrazovane jmeno
             "weekdays_mask BETWEEN 1 AND 127", name="ck_cooperation_rules_weekdays"
         ),
-        # - Require paired, ordered relation dates.
+        # - vyzaduje obe serazena data vazby
         CheckConstraint(
+            # - sql podminka kontrolovana databazi pri zapisu
             "(from_date IS NULL AND to_date IS NULL) OR (from_date IS NOT NULL AND to_date IS NOT NULL AND from_date <= to_date)",
-            # - name='ck_cooperation_rules_dates': Display name.
+            # - name='ck_cooperation_rules_dates': zobrazovane jmeno
             name="ck_cooperation_rules_dates",
         ),
-        # - Require dates when suspending relation.
+        # - vypnuti vazby vyzaduje zadana data
         CheckConstraint(
-            # - name='ck_cooperation_rules_suspension': Display name.
+            # - name='ck_cooperation_rules_suspension': zobrazovane jmeno
             "enabled OR from_date IS NOT NULL", name="ck_cooperation_rules_suspension"
         ),
     )
 
 
 # === Class: CooperationMember ===
-# Maps Python objects to the cooperation_members database table.
+# propojuje objekty pythonu s databazovou tabulkou cooperation_members.
 class CooperationMember(Base):
-    # - Database table name.
+    # - nazev databazove tabulky
     __tablename__ = "cooperation_members"
-    # - Parent cooperation rule identifier.
-    # - Define stored database column settings.
+    # - identifikator nadrazeneho pravidla spoluprace
+    # - nastaveni sloupce ulozeneho v databazi
     rule_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to cooperation_rules.id.
-        # - primary_key=True: Column identifies its record.
-        # - ondelete='CASCADE': Linked-record deletion behavior.
+        # - foreignkey: odkaz na cooperation_rules.id
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
+        # - ondelete='cascade': chovani pri smazani propojeneho zaznamu
         ForeignKey("cooperation_rules.id", ondelete="CASCADE"), primary_key=True
     )
-    # - Related employee identifier.
-    # - Define stored database column settings.
+    # - identifikator propojeneho zamestnance
+    # - nastaveni sloupce ulozeneho v databazi
     colleague_id: Mapped[int] = mapped_column(
-        # - ForeignKey: Link to employees.user_id.
-        # - primary_key=True: Column identifies its record.
+        # - foreignkey: odkaz na employees.user_id
+        # - primary_key=true: sloupec jednoznacne urcuje zaznam
         ForeignKey("employees.user_id"), primary_key=True
     )

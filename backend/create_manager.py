@@ -1,105 +1,110 @@
-# - Hidden terminal password input.
+# - skryte zadani hesla v terminalu
 from getpass import getpass
 
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-# - Input validation and schema helpers.
+# - pomocne funkce validace a schemat
 from pydantic import EmailStr, TypeAdapter, ValidationError
 
-# - Project database connection and sessions.
+# - pripojeni a relace projektove databaze
 from database import SessionLocal
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import User
-# - Project authentication and session helpers.
+# - pomocne funkce prihlaseni a relaci
 from security import hash_password
 
 
 # === Method: main ===
-# Reads terminal input, validates it, and creates a manager account.
-# Inputs: No arguments from caller.
+# nacte vstup z terminalu, overi jej a vytvori ucet vedouciho.
+# vstupy: volajici nepredava zadne argumenty
 def main():
-    # - Name entered in terminal.
+    # - jmeno zadane v terminalu
     full_name = input("Full name: ").strip()
-    # - Normalized account email.
+    # - email zbaveny okrajnich mezer a sjednoceny na mala pismena
     email = input("Email: ").strip().lower()
-    # - Password entered or test-defined.
+    # - zadane nebo testem dodane heslo
     password = getpass("Password: ")
-    # - Repeated password from terminal.
+    # - opakujici zadani hesla z terminalu
     confirmation = getpass("Confirm password: ")
 
-    # - Check count, size, or uniqueness.
-    # - len(): Count text characters or items.
+    # - overi pocet, velikost nebo jedinecnost
+    # - len(): spocita znaky nebo polozky
     if not full_name or len(full_name) > 150:
-        # - Stop command with error message.
+        # - ukonci prikaz s chybovou zpravou
         raise SystemExit("Name must contain 1–150 characters.")
 
-    # - Handle expected operation failures.
+    # - zachyti ocekavane chyby operace
     try:
-        # - Normalized account email.
-        # - str(): Convert value to text.
+        # - email zbaveny okrajnich mezer a sjednoceny na mala pismena
+        # - str(): prevede hodnotu na text
         email = str(TypeAdapter(EmailStr).validate_python(email))
-    # - Handle invalid input data.
+    # - zachyti neplatna vstupni data
     except ValidationError:
-        # - Stop command with error message.
+        # - ukonci prikaz s chybovou zpravou
         raise SystemExit("Enter a valid email address.") from None
-    # - Check count, size, or uniqueness.
-    # - len(): Count text characters or items.
+    # - overi pocet, velikost nebo jedinecnost
+    # - len(): spocita znaky nebo polozky
     if len(email) > 254:
-        # - Stop command with error message.
+        # - ukonci prikaz s chybovou zpravou
         raise SystemExit("Enter an email address.")
 
-    # - Check entered password length.
-    # - len(): Count text characters or items.
+    # - overi delku zadaneho hesla
+    # - len(): spocita znaky nebo polozky
     if len(password) < 8:
-        # - Stop command with error message.
+        # - ukonci prikaz s chybovou zpravou
         raise SystemExit("Use at least 8 characters.")
-    # - Check entered password length.
-    # - len(): Count text characters or items.
+    # - overi delku zadaneho hesla
+    # - len(): spocita znaky nebo polozky
     if len(password) > 1024:
-        # - Stop command with error message.
+        # - ukonci prikaz s chybovou zpravou
         raise SystemExit("Use at most 1024 characters.")
 
-    # - Require both passwords to match.
+    # - vyzaduje shodu obou hesel
     if password != confirmation:
-        # - Stop command with error message.
+        # - ukonci prikaz s chybovou zpravou
         raise SystemExit("Passwords do not match.")
 
-    # - Handle expected operation failures.
+    # - zachyti ocekavane chyby operace
     try:
-        # - Commit together; rollback on error.
+        # - potvrdi celek; pri chybe vrati zmeny
         with SessionLocal.begin() as session:
-            # - Account loaded or being created.
+            # - nacteny nebo nove vytvareny ucet
             user = User(
-                # - full_name: Account full name.
+                # - full_name: cele jmeno uzivatele uctu
                 full_name=full_name,
-                # - email: Account email address.
+                # - email: emailova adresa uctu
                 email=email,
-                # - password_hash: Stored password hash.
+                # - password_hash: ulozeny otisk hesla
                 password_hash=hash_password(password),
-                # - role='manager': Account permission role.
+                # - role='manager': role urcujici opravneni uctu
                 role="manager",
-                # - is_active=True: Account activation flag.
+                # - is_active=true: priznak aktivniho uctu
                 is_active=True,
             )
-            # - Queue record for database saving.
+            # - prida zaznam do databazove relace
             session.add(user)
-    # - Handle violated database constraints.
+    # - zachyti poruseni databazovych omezeni
     except IntegrityError:
-        # - Stop command with error message.
+        # - ukonci prikaz s chybovou zpravou
         raise SystemExit(
+            # - text chybove zpravy pro tuto podminku
             "Account creation failed. Check whether the email is already used."
+        # - nezobrazi puvodni vnorenou vyjimku
         ) from None
-    # - Handle database operation failure.
+    # - zachyti selhani databazove operace
     except SQLAlchemyError:
-        # - Stop command with error message.
+        # - ukonci prikaz s chybovou zpravou
         raise SystemExit(
+            # - text chybove zpravy pro tuto podminku
             "Database unavailable. Check configuration and initialize tables."
+        # - nezobrazi puvodni vnorenou vyjimku
         ) from None
 
-    # - Show result in terminal.
+    # - vypise vysledek do terminalu
     print("Management account created.")
 
 
-# - Run only when launched directly.
+# - provede jen pri primem spusteni souboru
 if __name__ == "__main__":
+    # - spusti interaktivni vytvoreni uctu vedouciho
     main()

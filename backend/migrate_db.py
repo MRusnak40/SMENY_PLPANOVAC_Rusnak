@@ -1,51 +1,54 @@
-"""Explicit additive upgrades for an existing database; run after init_db.py."""
+"""vylozene doplneni existujici databaze; spousti se po init_db.py."""
 
-# - Filesystem path objects.
+# - objekty cest k souborum
 from pathlib import Path
 
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import inspect
-# - Project database connection and sessions.
+# - pripojeni a relace projektove databaze
 from database import engine
 
 
 # === Method: upgrade ===
-# Adds missing planning columns using the existing SQL migration.
-# Input connection: Open connection supplied by SQLAlchemy.
-# Returns: bool.
+# doplni chybejici sloupce planovani pomoci existujici sql migrace.
+# vstup connection: otevrene pripojeni dodane sqlalchemy
+# vraci: pravdivostni hodnota true nebo false
 def upgrade(connection) -> bool:
-    # - Column names from database inspection.
-    # - Comprehension: Build collection using loop.
+    # - nazvy sloupcu ze zjistene struktury databaze
+    # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
     columns = {c["name"] for c in inspect(connection).get_columns("planning_periods")}
-    # - Check selected planning period.
+    # - overi zvolene planovaci obdobi
     if {"from_date", "to_date", "is_selected"} <= columns:
-        # - Return this fixed result.
+        # - vrati tuto pevnou hodnotu
         return False
-    # - Migration SQL read from file.
+    # - sql migrace nactene ze souboru
     source = (
-        # - Read and validate URL identifier.
+        # - nacte a overi identifikator z adresy
         Path(__file__).parent / "migrations" / "001_planning_dates.sql"
-    # - encoding='utf-8': Text file character encoding.
+    # - encoding='utf-8': kodovani textoveho souboru
     ).read_text(encoding="utf-8")
-    # The caller owns the transaction; retain the DO block as one driver command.
-    # - Request data or parsed response.
-    # - join(): Join rows with matching identifiers.
+    # transakci vlastni volajici; blok do zustava jedinym prikazem ovladace.
+    # - data pozadavku nebo rozebrana odpoved
+    # - join(): spoji radky sql textu
     body = "\n".join(
+        # - zachovany radek pripravovaneho sql textu
         line
+        # - cyklus dodava dalsi polozku vytvarene kolekce
         for line in source.splitlines()
+        # - textova hodnota zapsana primo v kodu
         if line.strip() not in {"BEGIN;", "COMMIT;"}
     )
-    # - Run SQL through database driver.
+    # - provede sql pres databazovy ovladac
     connection.exec_driver_sql(body)
-    # - Return this fixed result.
+    # - vrati tuto pevnou hodnotu
     return True
 
 
-# - Run only when launched directly.
+# - provede jen pri primem spusteni souboru
 if __name__ == "__main__":
-    # - Commit together; rollback on error.
+    # - potvrdi celek; pri chybe vrati zmeny
     with engine.begin() as connection:
-        # - Whether migration added missing fields.
+        # - priznak doplneni chybejicich poli migraci
         changed = upgrade(connection)
-    # - Show result in terminal.
+    # - vypise vysledek do terminalu
     print("Planning schema upgraded." if changed else "Schema already current.")

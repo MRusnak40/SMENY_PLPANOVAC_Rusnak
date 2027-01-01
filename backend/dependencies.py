@@ -1,140 +1,149 @@
-"""Shared database, authentication and role dependencies for HTTP routers."""
-# - Annotated: Type plus dependency metadata.
-# - Depends: FastAPI calls the provider.
+"""sdilene zavislosti databaze, prihlaseni a opravneni pro http routery."""
+# - annotated: typ doplneny o metadata zavislosti
+# - depends: fastapi zavola poskytujici funkci
 
-# - Type hints and validation metadata.
+# - typove napovedy a metadata validace
 from typing import Annotated
 
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi import Depends, Header, HTTPException, Path, Request
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import select
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.orm import Session
 
-# - Project API configuration helpers.
+# - pomocne funkce konfigurace api
 from config import ApiConfig
-# - Project database connection and sessions.
+# - pripojeni a relace projektove databaze
 from database import get_db
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import Assignment, Schedule, Shift, User
-# - Project authentication and session helpers.
+# - pomocne funkce prihlaseni a relaci
 from security import authenticated_user
 
-# - Session injected through get_db.
-# - FastAPI calls this dependency provider.
+# - relace dodana funkci get_db
+# - fastapi zavola tuto poskytujici funkci
 DbSession = Annotated[Session, Depends(get_db)]
-# - Validated integer from URL path.
-# - Read and validate URL identifier.
-# - ge=1: Minimum allowed value, included.
-# - le=2147483647: Maximum allowed value, included.
+# - overene cele cislo z adresy
+# - nacte a overi identifikator z adresy
+# - ge=1: nejmensi povolena hodnota vcetne
+# - le=2147483647: nejvetsi povolena hodnota vcetne
 RecordId = Annotated[int, Path(ge=1, le=2147483647)]
 
 
 # === Method: get_config ===
-# Reads the API settings saved on the current application.
-# Input request: HTTP request supplied by FastAPI.
-# Returns: ApiConfig.
+# nacte nastaveni api ulozene v aktualni aplikaci.
+# vstup request: http pozadavek dodany fastapi
+# vraci: objekt nastaveni api
 def get_config(request: Request) -> ApiConfig:
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return request.app.state.config
 
 
-# - Settings injected through get_config.
-# - FastAPI calls this dependency provider.
+# - nastaveni dodane funkci get_config
+# - fastapi zavola tuto poskytujici funkci
 Config = Annotated[ApiConfig, Depends(get_config)]
-# - Optional CSRF token HTTP header.
+# - volitelna hlavicka s csrf tokenem
 CsrfHeader = Annotated[
+    # - pevna hodnota pouzita v teto operaci
     str | None,
-    # - Read this HTTP request header.
+    # - nacte tuto hlavicku http pozadavku
     Header(
-        # - alias='X-CSRF-Token': External JSON or header name.
+        # - alias='x-csrf-token': vnejsi nazev v json nebo hlavicce
         alias="X-CSRF-Token",
-        # - description: Human-readable field description.
+        # - description: textovy popis pole
         description="Required for state-changing requests; read from the CSRF cookie.",
     ),
 ]
 
 
 # === Method: get_current_user ===
-# Checks the session and returns the signed-in user.
-# Input request: HTTP request supplied by FastAPI.
-# Input db: Session from FastAPI get_db.
-# Input config: Settings from dependency or caller.
-# Input csrf_token: Token from X-CSRF-Token request header.
-# Returns: User.
+# overi prihlasovaci relaci a vrati prihlaseneho uzivatele.
+# vstup request: http pozadavek dodany fastapi
+# vstup db: databazova relace dodana zavislosti get_db
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vstup csrf_token: token z hlavicky x-csrf-token pozadavku
+# vraci: objekt uzivatele
 def get_current_user(
+    # - request: http pozadavek; doda fastapi pri zpracovani volani
     request: Request,
+    # - db: otevrena databazova relace; preda ji volajici sluzba nebo router
     db: DbSession,
+    # - config: nastaveni api; pochazi ze zavislosti nebo volajici funkce
     config: Config,
+    # - csrf_token: ochranny token z hlavicky pozadavku x-csrf-token
     csrf_token: CsrfHeader = None,
+# - sipka urcuje typ vracene hodnoty
 ) -> User:
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return authenticated_user(db, request, config, csrf_token)
 
 
-# - User injected through session checks.
-# - FastAPI calls this dependency provider.
+# - uzivatel dodany kontrolou prihlaseni
+# - fastapi zavola tuto poskytujici funkci
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 # === Method: require_manager ===
-# Allows the request only when the user has the manager role.
-# Input user: User from authenticated FastAPI dependency.
-# Returns: User.
+# povoli pozadavek jen uzivateli s roli vedouciho.
+# vstup user: uzivatel dodany prihlasovaci zavislosti fastapi
+# vraci: objekt uzivatele
 def require_manager(user: CurrentUser) -> User:
-    # - Check the current account role.
+    # - overi roli aktualniho uctu
     if user.role != "manager":
-        # - Reject forbidden user action.
+        # - odmitne akci bez opravneni
         raise HTTPException(403, "Tato akce je dostupná jen vedení.")
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return user
 
 
 # === Method: require_staff ===
-# Allows the request only when the user has the staff role.
-# Input user: User from authenticated FastAPI dependency.
-# Returns: User.
+# povoli pozadavek jen uzivateli s roli zamestnance.
+# vstup user: uzivatel dodany prihlasovaci zavislosti fastapi
+# vraci: objekt uzivatele
 def require_staff(user: CurrentUser) -> User:
-    # - Check the current account role.
+    # - overi roli aktualniho uctu
     if user.role != "staff":
-        # - Reject forbidden user action.
+        # - odmitne akci bez opravneni
         raise HTTPException(403, "Tato akce je dostupná jen zaměstnancům.")
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return user
 
 
-# - User requiring manager permission.
-# - FastAPI calls this dependency provider.
+# - uzivatel musi byt vedouci
+# - fastapi zavola tuto poskytujici funkci
 ManagerUser = Annotated[User, Depends(require_manager)]
-# - User requiring staff permission.
-# - FastAPI calls this dependency provider.
+# - uzivatel musi byt zamestnanec
+# - fastapi zavola tuto poskytujici funkci
 StaffUser = Annotated[User, Depends(require_staff)]
 
 
 # === Method: owned_published_shift ===
-# Checks that the user owns this shift in a published schedule.
-# Input db: Session from FastAPI get_db.
-# Input shift_id: Record ID supplied by caller.
-# Input user: Account object passed by caller.
-# Returns: Shift.
+# overi, ze uzivatel vlastni danou smenu ve zverejnenem rozpisu.
+# vstup db: databazova relace dodana zavislosti get_db
+# vstup shift_id: identifikator zaznamu dodany volajicim
+# vstup user: objekt uctu predany volajicim
+# vraci: objekt smeny
 def owned_published_shift(db: Session, shift_id: int, user: User) -> Shift:
+    # - vyhleda smenu podle vstupniho identifikatoru
     shift = db.get(Shift, shift_id)
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if shift is None:
-        # - Report missing requested record.
+        # - ohlasi chybejici pozadovany zaznam
         raise HTTPException(404, "Směna nebyla nalezena.")
+    # - dohleda rozpis nactene smeny
     schedule = db.get(Schedule, shift.schedule_id)
-    # - scalar(): Read one scalar query result.
+    # - scalar(): nacte jednu hodnotu dotazu
     assigned = db.scalar(
-        # - where(): Keep rows matching these conditions.
+        # - where(): ponecha radky splnujici podminky
         select(Assignment.id).where(
+            # - id: identifikator vysledneho zaznamu
             Assignment.shift_id == shift.id, Assignment.employee_id == user.id
         )
     )
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if schedule is None or schedule.status != "published" or assigned is None:
-        # - Reject forbidden user action.
+        # - odmitne akci bez opravneni
         raise HTTPException(403, "Vyber vlastní směnu ve zveřejněném rozpisu.")
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return shift

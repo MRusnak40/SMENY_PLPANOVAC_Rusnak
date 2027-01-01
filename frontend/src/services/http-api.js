@@ -1,4 +1,4 @@
-// Frontend operations mapped to the FastAPI contract.
+// operace frontendu prirazene k rozhrani fastapi.
 export function createApi(request) {
   const post = (path, body) => request(path, { method: 'POST', body })
   return {

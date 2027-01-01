@@ -149,7 +149,7 @@ export default function Login({ onLogin, busy, error }) {
               event.preventDefault()
               if (savingAccount !== null) return
               cancelCredentialRequest()
-              // Native autofill may update inputs without a React change event.
+              // automaticke vyplneni prohlizece muze zmenit vstup bez udalosti zmeny reactu.
               const fields = new FormData(event.currentTarget)
               onLogin({
                 email: fields.get('email'),

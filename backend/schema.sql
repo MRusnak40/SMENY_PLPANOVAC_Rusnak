@@ -1,4 +1,4 @@
--- Generated from backend/models.py. Review before execution.
+-- vytvoreno z backend/models.py; pred spustenim zkontroluj.
 
 BEGIN;
 

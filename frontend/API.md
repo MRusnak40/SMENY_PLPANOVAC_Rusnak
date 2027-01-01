@@ -135,6 +135,12 @@ creating offers and responding are staff-only operations.
 
 After mutations, the frontend reloads `/workspace`. While the generation page is open with a running job, it reloads once per second. Restart stops the current job and submits a new generation configuration; it is not an implicit change to a running job.
 
+Generation accepts `processes: null`, or omission, for automatic server selection.
+An integer 1..32 requests a manual maximum. The job's `processes` is the saved
+pool cap; `activeProcesses` is the granted search count and can be smaller.
+`processSelection` is null for old history without selection metadata. The frozen
+snapshot records the resource decision without additional database columns.
+
 ## Response shapes
 
 The following TypeScript-style notation describes JSON; the implementation remains JavaScript.
@@ -210,6 +216,8 @@ type Job = {
   month: string
   mode: 'UNLIMITED' | 'LIMIT' | 'TIMEOUT'
   processes: number
+  processSelection?: 'auto' | 'manual' | null
+  activeProcesses?: number // Granted reservations, not hardware CPU utilization
   status: 'running' | 'paused' | 'completed' | 'stopped' | 'failed'
   found: number
   target: number | null

@@ -1,4 +1,4 @@
-// Fictional fixtures for UI development. This adapter does not solve or validate schedules.
+// vymyslena data pro vyvoj rozhrani. tento adapter nehleda ani neoveruje rozpisy.
 import { calendarDays } from '../lib/dates'
 
 const people = [
@@ -407,6 +407,10 @@ export const demoApi = {
     await wait()
     state.job = {
       ...config,
+      // pracovni procesy v demo rezimu jsou pouze simulace.
+      processes: config.processes ?? 1,
+      processSelection: config.processes == null ? 'auto' : 'manual',
+      activeProcesses: 0,
       id: nextId('job'),
       status: 'running',
       target: config.mode === 'LIMIT' ? Number(config.limit) : 3,
@@ -515,7 +519,7 @@ export const demoApi = {
     if (!swap.recipientIds.includes(user.id))
       throw new Error('Tato žádost není určena tobě.')
     if (action === 'reject') {
-      // Retain recipient/shift alignment and the recipient's ability to see the decision.
+      // zachova dvojice prijemcu a smen i moznost prijemce videt rozhodnuti.
       swap.declinedIds = [...(swap.declinedIds || []), user.id]
       if (swap.recipientIds.every((id) => swap.declinedIds.includes(id)))
         swap.status = 'rejected'

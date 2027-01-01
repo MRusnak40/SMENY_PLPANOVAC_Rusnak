@@ -4,7 +4,7 @@ import { join, resolve, sep } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 
-// Reuse Vite's JSX pipeline and Node's test runner; no extra test dependency.
+// pouzije zpracovani jsx pomoci vite a testovaci nastroj node bez dalsi testovaci zavislosti.
 const cache = resolve('node_modules/.cache')
 await mkdir(cache, { recursive: true })
 const output = await mkdtemp(join(cache, 'shift-ui-'))

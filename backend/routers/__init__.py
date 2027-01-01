@@ -1,1 +1,1 @@
-# - Python package marker; no setup.
+# - oznaceni balicku pythonu bez inicializace

@@ -1,206 +1,234 @@
-"""Bounded local log reads, rotation, multiline records and untrusted text."""
-# - Inputs: Artificial values from tests.
-# - self: Test instance created by unittest.
-# - fixtures: Shared data from fixtures.py.
-# - patch: Temporary method or value replacement.
-# - Assertions: Actual value, then expected value.
+"""omezene cteni mistnich logu, starsi soubory, viceradkove zaznamy a neduveryhodny text."""
+# - vstupy: umela data z testu
+# - self: testovaci instance vytvorena knihovnou unittest
+# - fixtures: sdilena data ze souboru fixtures.py
+# - patch: docasna nahrada metody nebo hodnoty
+# - kontroly: skutecna a pote ocekavana hodnota
 
-# - Operating system and environment helpers.
+# - prace se systemem a prostredim
 import os
-# - Python import path helpers.
+# - pomocne funkce cest importu pythonu
 import sys
-# - Automatically cleaned temporary test folders.
+# - docasne testovaci slozky s automatickym uklidem
 import tempfile
-# - Python test framework and replacements.
+# - testovaci knihovna pythonu a nahrady
 import unittest
-# - Filesystem path objects.
+# - objekty cest k souborum
 from pathlib import Path
-# - Python test framework and replacements.
+# - testovaci knihovna pythonu a nahrady
 from unittest.mock import patch
 
-# - Make backend modules importable here.
-# - Read and validate URL identifier.
+# - umozni zde importovat moduly backendu
+# - nacte a overi identifikator z adresy
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-# - Limited log file reading helpers.
+# - pomocne funkce omezeneho cteni logu
 import log_reader
 
 
 # === Class: LogReaderTests ===
-# Groups tests that Python unittest discovers and runs.
+# sdruzuje testy, ktere knihovna unittest vyhleda a spusti.
 class LogReaderTests(unittest.TestCase):
     # === Method: setUp ===
-    # Prepares fresh test data before unittest runs each test method.
-    # Input self: Test instance created by unittest.
+    # pred kazdou testovaci metodou pripravi cerstva testovaci data.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def setUp(self):
+        # - vytvori docasnou slozku testu
         self.temp = tempfile.TemporaryDirectory()
-        # - Register automatic unittest resource cleanup.
+        # - zaregistruje automaticky uklid prostredku unittest
         self.addCleanup(self.temp.cleanup)
-        # - Read and validate URL identifier.
+        # - nacte a overi identifikator z adresy
         self.directory = Path(self.temp.name)
 
     # === Method: write ===
-    # Writes artificial log text into a file inside the temporary test folder.
-    # Input self: Test instance created by unittest.
-    # Input name: Log filename supplied by test.
-    # Input text: Artificial log text from test.
+    # zapise umely log do souboru v docasne testovaci slozce.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
+    # vstup name: nazev souboru logu dodany testem
+    # vstup text: umely text logu dodany testem
     def write(self, name, text):
-        # - Selected log or temporary file.
+        # - vybrany log nebo docasny soubor
         path = self.directory / name
-        # - Write text into test file.
-        # - encoding='utf-8': Text file character encoding.
+        # - zapise text do testovaciho souboru
+        # - encoding='utf-8': kodovani textoveho souboru
         path.write_text(text, encoding="utf-8")
-        # - Return the prepared result.
+        # - vrati pripraveny vysledek
         return path
 
     # === Method: test_missing_directory_is_empty ===
-    # Checks this behavior: missing directory is empty.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi prazdny vysledek pri chybejici slozce.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_missing_directory_is_empty(self):
-        # - Operation output for further checks.
+        # - vysledek operace pro dalsi kontroly
         result = log_reader.read_log_tail(self.directory / "missing")
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result["entries"], [])
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result["files"], 0)
 
     # === Method: test_merges_current_and_rotated_workers_in_timestamp_order ===
-    # Checks this behavior: merges current and rotated workers in timestamp order.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi casove serazene slouceni soucasnych a starsich logu procesu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_merges_current_and_rotated_workers_in_timestamp_order(self):
+        # - vytvori nejnovejsi umely zaznam logu
         self.write("backend-1.log", "2027-01-01 10:00:02,000 INFO Main: Third\n")
+        # - vytvori starsi viceradkovy zaznam chyby
         self.write(
+            # - textova hodnota zapsana primo v kodu
             "backend-1.log.1",
+            # - textova hodnota zapsana primo v kodu
             "2027-01-01 10:00:00,000 ERROR Main: First\nTraceback detail\n",
         )
+        # - vytvori umely zaznam dalsiho pracovnika
         self.write("backend-2.log", "2027-01-01 10:00:01,000 INFO Worker: Second\n")
-        # - Operation output for further checks.
+        # - vysledek operace pro dalsi kontroly
         result = log_reader.read_log_tail(self.directory)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(
-            # - Comprehension: Build collection using loop.
+            # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
             [r["file"] for r in result["entries"]],
+            # - hodnota porovnavana v tomto overeni testu
             ["backend-1.log.1", "backend-2.log", "backend-1.log"],
         )
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("\nTraceback detail", result["entries"][0]["text"])
 
     # === Method: test_unrelated_files_are_not_exposed_and_entry_limit_is_bounded ===
-    # Checks this behavior: unrelated files are not exposed and entry limit is bounded.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi skryti nesouvisejicich souboru a omezeni poctu zaznamu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_unrelated_files_are_not_exposed_and_entry_limit_is_bounded(self):
+        # - vytvori nesouvisejici soubor, ktery musi zustat skryty
         self.write("private.env", "DO_NOT_EXPOSE\n")
+        # - vytvori soubor s nepovolenym nazvem logu
         self.write("backend-private.log", "DO_NOT_EXPOSE\n")
+        # - vytvori prilis starou kopii logu
         self.write("backend-1.log.4", "DO_NOT_EXPOSE\n")
+        # - vytvori log s nedokoncenym poslednim radkem
         self.write(
+            # - textova hodnota zapsana primo v kodu
             "backend-1.log",
+            # - textova hodnota zapsana primo v kodu
             "2027-01-01 10:00:00,000 INFO: First\n2027-01-01 10:00:01,000 INFO: Last\n",
         )
-        # - Operation output for further checks.
+        # - vysledek operace pro dalsi kontroly
         result = log_reader.read_log_tail(self.directory, 1)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(result["entries"]), 1)
-        # - Require a true condition.
+        # - vyzaduje pravdivou podminku
         self.assertTrue(result["truncated"])
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Last", result["entries"][0]["text"])
-        # - Reject unexpected item or text.
+        # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("DO_NOT_EXPOSE", str(result))
 
     # === Method: test_incomplete_line_waits_for_the_next_poll ===
-    # Checks this behavior: incomplete line waits for the next poll.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi odlozeni neuplneho radku do dalsiho nacteni.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_incomplete_line_waits_for_the_next_poll(self):
-        # - Selected log or temporary file.
+        # - vybrany log nebo docasny soubor
         path = self.write(
+            # - textova hodnota zapsana primo v kodu
             "backend-1.log",
+            # - textova hodnota zapsana primo v kodu
             "2027-01-01 10:00:00,000 INFO: First\n2027-01-01 10:00:01,000 INFO: Částečně",
         )
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(log_reader.read_log_tail(self.directory)["entries"]), 1)
-        # - Close file automatically after block.
-        # - encoding='utf-8': Text file character encoding.
+        # - po bloku automaticky zavre soubor
+        # - encoding='utf-8': kodovani textoveho souboru
         with path.open("a", encoding="utf-8") as stream:
+            # - dokonci predtim neuplny posledni radek
             stream.write(" hotovo\n")
-        # - Operation output for further checks.
+        # - vysledek operace pro dalsi kontroly
         result = log_reader.read_log_tail(self.directory)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(result["entries"]), 2)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Částečně hotovo", result["entries"][-1]["text"])
 
     # === Method: test_large_file_discards_a_partial_initial_line ===
-    # Checks this behavior: large file discards a partial initial line.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi zahozeni neuplneho pocatecniho radku velkeho souboru.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_large_file_discards_a_partial_initial_line(self):
+        # - vytvori velky soubor s textem na konci
         self.write(
+            # - pevna hodnota pouzita v teto operaci
             "backend-1.log", "old" * 100 + "\n2027-01-01 10:00:00,000 INFO: Živě\n"
         )
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with patch.object(log_reader, "MAX_READ_BYTES", 60):
-            # - Operation output for further checks.
+            # - vysledek operace pro dalsi kontroly
             result = log_reader.read_log_tail(self.directory)
-        # - Require a true condition.
+        # - vyzaduje pravdivou podminku
         self.assertTrue(result["truncated"])
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(result["entries"]), 1)
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Živě", result["entries"][0]["text"])
 
     # === Method: test_rotated_file_count_and_payload_are_limited ===
-    # Checks this behavior: rotated file count and payload are limited.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi omezeni poctu starsich souboru i velikosti vystupu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_rotated_file_count_and_payload_are_limited(self):
-        # - Process each item or condition.
+        # - projde jednotlive polozky nebo podminky
         for i in range(3):
-            # - Selected log or temporary file.
+            # - vybrany log nebo docasny soubor
             path = self.write(
+                # - textova hodnota zapsana primo v kodu
                 f"backend-{i}.log", f"2027-01-01 10:00:0{i},000 INFO: {'x' * 100}\n"
             )
+            # - nastavi odlisne casy uprav testovacich souboru
             os.utime(path, (1000 + i, 1000 + i))
-        # - Temporarily replace selected method behavior.
+        # - docasne nahradi chovani vybrane metody
         with (
+            # - pevna hodnota pouzita v teto operaci
             patch.object(log_reader, "MAX_FILES", 2),
+            # - pevna hodnota pouzita v teto operaci
             patch.object(log_reader, "MAX_RESPONSE_CHARS", 160),
         ):
-            # - Operation output for further checks.
+            # - vysledek operace pro dalsi kontroly
             result = log_reader.read_log_tail(self.directory)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result["files"], 2)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(result["entries"]), 1)
-        # - Require a true condition.
+        # - vyzaduje pravdivou podminku
         self.assertTrue(result["truncated"])
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result["entries"][0]["file"], "backend-2.log")
 
     # === Method: test_unreadable_files_are_reported ===
-    # Checks this behavior: unreadable files are reported.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi ohlaseni necitelnych souboru.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_unreadable_files_are_reported(self):
+        # - vytvori bezny umely zaznam logu
         self.write("backend-1.log", "2027-01-01 10:00:00,000 INFO: Test\n")
-        # - Temporarily replace selected method behavior.
-        # - side_effect: Replacement behavior for this test.
+        # - docasne nahradi chovani vybrane metody
+        # - side_effect: nahradni chovani pro tento test
         with patch.object(log_reader, "_records", side_effect=PermissionError):
-            # - Operation output for further checks.
+            # - vysledek operace pro dalsi kontroly
             result = log_reader.read_log_tail(self.directory)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result["unavailable"], 1)
-        # - Compare actual and expected values.
+        # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result["entries"], [])
 
     # === Method: test_html_is_returned_as_literal_text_and_long_records_are_capped ===
-    # Checks this behavior: HTML is returned as literal text and long records are capped.
-    # Input self: Test instance created by unittest.
+    # overovane chovani: overi vraceni html jako textu a omezeni delky zaznamu.
+    # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_html_is_returned_as_literal_text_and_long_records_are_capped(self):
+        # - vytvori html jako neduveryhodny text a dlouhy zaznam
         self.write(
+            # - textova hodnota zapsana primo v kodu
             "backend-1.log",
+            # - textova hodnota zapsana primo v kodu
             "2027-01-01 10:00:00,000 INFO: <script>alert(1)</script>\n"
+            # - textova hodnota zapsana primo v kodu
             + "x" * 10000
+            # - textova hodnota zapsana primo v kodu
             + "\n",
         )
-        # - Selected database record.
+        # - vybrany databazovy zaznam
         record = log_reader.read_log_tail(self.directory)["entries"][0]
-        # - Require expected item or text.
+        # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("<script>", record["text"])
-        # - Check the expected test outcome.
+        # - overi ocekavany vysledek testu
         self.assertLessEqual(len(record["text"]), log_reader.MAX_RECORD_CHARS)

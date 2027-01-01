@@ -1,85 +1,91 @@
-# - Inputs: FastAPI reads HTTP request data.
-# - Dependencies: FastAPI supplies sessions and users.
-# - HTTP framework and dependency helpers.
+# - vstupy: fastapi nacte data http pozadavku
+# - zavislosti: fastapi doda relaci a uzivatele
+# - webovy framework a zavislosti endpointu
 from fastapi import APIRouter, HTTPException, Response
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy import select
 
-# - Injected database and permission dependencies.
+# - dodane zavislosti databaze a opravneni
 from dependencies import StaffUser, DbSession, RecordId, owned_published_shift
-# - Project database table classes.
+# - tridy projektovych databazovych tabulek
 from models import Swap, SwapCandidate
-# - Project input and response schemas.
+# - schemata vstupu a odpovedi projektu
 from schemas import SwapCreate, SwapRespond
-# - Project business operation methods.
+# - funkce projektovych obchodnich operaci
 from services import swaps as service
 
-# - HTTP route group.
-# - prefix='/swaps': Shared route URL prefix.
-# - tags: API documentation group labels.
+# - skupina http cest
+# - prefix='/swaps': spolecny zacatek adres skupiny cest
+# - tags: popisky skupin v dokumentaci api
 router = APIRouter(prefix="/swaps", tags=["Swaps"])
 
 
 # === Method: create_swap ===
-# Creates a shift exchange offer with recipient and target pairs.
-# Input data: Validated input from caller or FastAPI.
-# Input user: Staff from role-checking FastAPI dependency.
-# Input db: Session from FastAPI get_db.
-# - Register this HTTP route handler.
-# - status_code=204: HTTP response status code.
+# vytvori nabidku vymeny s dvojicemi prijemcu a cilovych smen.
+# vstup data: overeny vstup od volajiciho nebo fastapi
+# vstup user: zamestnanec dodany zavislosti fastapi kontrolujici roli
+# vstup db: databazova relace dodana zavislosti get_db
+# - zaregistruje obsluhu teto http cesty
+# - status_code=204: stavovy kod http odpovedi
 @router.post("", status_code=204)
 def create_swap(data: SwapCreate, user: StaffUser, db: DbSession):
-    # - int(): Convert to whole number.
+    # - int(): prevede hodnotu na cele cislo
     owned_published_shift(db, int(data.offered_shift_id), user)
-    # - Check requested employee ownership.
-    # - str(): Convert value to text.
+    # - overi vlastnictvi pozadovaneho zamestnance
+    # - str(): prevede hodnotu na text
     if any(candidate.employee_id == str(user.id) for candidate in data.candidates):
-        # - Reject invalid input values.
+        # - odmitne neplatne vstupni hodnoty
         raise HTTPException(422, "Vyber jiného zaměstnance.")
-    # - Pass checked input to service.
+    # - preda overeny vstup servisni vrstve
     service.create_swap(db, data, user)
-    # - Return the computed result.
-    # - status_code=204: HTTP response status code.
+    # - vrati vypocitanou hodnotu
+    # - status_code=204: stavovy kod http odpovedi
     return Response(status_code=204)
 
 
 # === Method: respond_swap ===
-# Processes one recipient response or sender cancellation.
-# Input swap_id: Record ID from URL path.
-# Input data: Validated input from caller or FastAPI.
-# Input user: Staff from role-checking FastAPI dependency.
-# Input db: Session from FastAPI get_db.
-# - Register this HTTP route handler.
-# - status_code=204: HTTP response status code.
+# zpracuje odpoved prijemce nebo zruseni odesilatelem.
+# vstup swap_id: identifikator zaznamu z cesty v adrese
+# vstup data: overeny vstup od volajiciho nebo fastapi
+# vstup user: zamestnanec dodany zavislosti fastapi kontrolujici roli
+# vstup db: databazova relace dodana zavislosti get_db
+# - zaregistruje obsluhu teto http cesty
+# - status_code=204: stavovy kod http odpovedi
 @router.post("/{swap_id}/respond", status_code=204)
 def respond_swap(swap_id: RecordId, data: SwapRespond, user: StaffUser, db: DbSession):
-    # - Selected database record.
+    # - vybrany databazovy zaznam
     record = db.get(Swap, swap_id)
-    # - Check whether value is missing.
+    # - overi chybejici hodnotu
     if record is None:
-        # - Report missing requested record.
+        # - ohlasi chybejici pozadovany zaznam
         raise HTTPException(404, "Žádost o výměnu nebyla nalezena.")
-    # - Check sender cancellation permission.
+    # - overi opravneni odesilatele zrusit nabidku
     if data.action == "cancel":
+        # - overi shodu odesilatele s prihlasenym uzivatelem
         allowed = record.sender_id == user.id
+    # - jinak se provede tato nahradni vetev
     else:
+        # - overi, zda je uzivatel prijemcem nabidky
         allowed = (
-            # - scalar(): Read one scalar query result.
+            # - scalar(): nacte jednu hodnotu dotazu
             db.scalar(
-                # - where(): Keep rows matching these conditions.
+                # - where(): ponecha radky splnujici podminky
                 select(SwapCandidate.id).where(
+                    # - vybere kandidaty prave resene nabidky
                     SwapCandidate.swap_id == swap_id,
+                    # - id: identifikator vysledneho zaznamu
                     SwapCandidate.recipient_id == user.id,
                 )
             )
+            # - pevna hodnota pouzita v teto operaci
             is not None
         )
-    # - Reject caller lacking exchange permission.
+    # - odmitne volajiciho bez opravneni k vymene
     if not allowed:
-        # - Reject forbidden user action.
+        # - odmitne akci bez opravneni
         raise HTTPException(403, "Tuto žádost o výměnu nemůžeš vyřídit.")
-    # - Pass checked input to service.
+    # - preda overeny vstup servisni vrstve
     service.respond_swap(db, swap_id, data, user)
-    # - Return the computed result.
-    # - status_code=204: HTTP response status code.
+    # - vrati vypocitanou hodnotu
+    # - status_code=204: stavovy kod http odpovedi
     return Response(status_code=204)

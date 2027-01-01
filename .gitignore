@@ -1,6 +1,6 @@
 /NO_GIT_PUSH/
 
-# Python environments, bytecode, and tool caches
+# prostredi pythonu, prelozene soubory a mezipameti nastroju
 .venv/
 venv/
 __pycache__/
@@ -11,14 +11,14 @@ __pycache__/
 .coverage
 htmlcov/
 
-# JavaScript dependencies, builds, and caches
+# zavislosti javascriptu, sestaveni a mezipameti
 node_modules/
 dist/
 dist-ssr/
 .vite/
 *.tsbuildinfo
 
-# Local configuration and secrets; keep shareable examples
+# mistni konfigurace a tajne udaje; sdilene priklady zustavaji
 .env
 .env.*
 !.env.example
@@ -27,7 +27,7 @@ dist-ssr/
 .vscode/
 .idea/
 
-# Logs and operating system files
+# logy a soubory operacniho systemu
 *.log
 .DS_Store
 Thumbs.db

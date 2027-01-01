@@ -7,7 +7,7 @@ function csrfToken() {
   return null
 }
 
-// This standalone page also works when the React workspace services are unfinished.
+// tato samostatna stranka funguje i bez sluzeb pracovniho prostoru reactu.
 export function createLogClient() {
   let renewing = null
   async function send(path, options = {}) {
@@ -114,7 +114,7 @@ export function setupLogPage() {
         .map((entry) => `[${entry.file}] ${entry.text}`)
         .join('\n')
       const output = byId('output')
-      // Log messages are untrusted text, never HTML.
+      // zpravy logu se zobrazuji jako neduveryhodny text, nikoli html.
       output.textContent = text || 'Zatím nejsou žádné záznamy.'
       if (byId('scroll').checked) output.scrollTop = output.scrollHeight
       byId('error').hidden = true

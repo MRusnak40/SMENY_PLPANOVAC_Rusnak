@@ -34,7 +34,7 @@ export function SettingsPage({ data, navigate, perform, busy }) {
   )
   async function save(event) {
     event.preventDefault()
-    // Keep edits made during saving.
+    // zachova upravy zadane behem ukladani.
     const submitted = form
     const saved = await perform(
       'saveSettings',

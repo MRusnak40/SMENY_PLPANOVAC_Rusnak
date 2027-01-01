@@ -1,116 +1,116 @@
-"""Fictional isolated test data; never seed these fixtures into the application."""
-# - Inputs: Artificial values from tests.
-# - self: Test instance created by unittest.
-# - fixtures: Shared data from fixtures.py.
-# - patch: Temporary method or value replacement.
-# - Assertions: Actual value, then expected value.
+"""vymyslena oddelena testovaci data; nikdy je nevkladej do aplikacni databaze."""
+# - vstupy: umela data z testu
+# - self: testovaci instance vytvorena knihovnou unittest
+# - fixtures: sdilena data ze souboru fixtures.py
+# - patch: docasna nahrada metody nebo hodnoty
+# - kontroly: skutecna a pote ocekavana hodnota
 
 
 # === Method: settings ===
-# Returns shared artificial planning settings for isolated tests.
-# Inputs: No arguments from caller.
+# vrati sdilene umele nastaveni planovani pro oddelene testy.
+# vstupy: volajici nepredava zadne argumenty
 def settings():
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return dict(
-        # - dayTotal=1: Required day shift staffing.
+        # - daytotal=1: pozadovany pocet lidi v denni smene
         dayTotal=1,
-        # - nightTotal=1: Required night shift staffing.
+        # - nighttotal=1: pozadovany pocet lidi v nocni smene
         nightTotal=1,
-        # - dayDoctors=0: Required daytime doctor count.
+        # - daydoctors=0: pozadovany pocet lekaru pres den
         dayDoctors=0,
-        # - nightDoctors=0: Required nighttime doctor count.
+        # - nightdoctors=0: pozadovany pocet lekaru v noci
         nightDoctors=0,
-        # - dayNurses=0: Required daytime nurse count.
+        # - daynurses=0: pozadovany pocet sester pres den
         dayNurses=0,
-        # - nightNurses=0: Required nighttime nurse count.
+        # - nightnurses=0: pozadovany pocet sester v noci
         nightNurses=0,
-        # - cutoffDays=7: Days before planning starts.
+        # - cutoffdays=7: pocet dnu pred zacatkem planovani
         cutoffDays=7,
-        # - coverage='weekdays': Shared staffing day category.
+        # - coverage='weekdays': spolecna kategorie dne pro obsazeni
         coverage="weekdays",
-        # - limitScope='week': Weekly or period limits.
+        # - limitscope='week': limity za tyden nebo obdobi
         limitScope="week",
-        # - minDay=0: Minimum day shift count.
+        # - minday=0: nejmensi pocet dennich smen
         minDay=0,
-        # - maxDay=7: Maximum day shift count.
+        # - maxday=7: nejvetsi pocet dennich smen
         maxDay=7,
-        # - minNight=0: Minimum night shift count.
+        # - minnight=0: nejmensi pocet nocnich smen
         minNight=0,
-        # - maxNight=7: Maximum night shift count.
+        # - maxnight=7: nejvetsi pocet nocnich smen
         maxNight=7,
-        # - minTotal=0: Minimum total shift count.
+        # - mintotal=0: nejmensi celkovy pocet smen
         minTotal=0,
-        # - maxTotal=14: Maximum total shift count.
+        # - maxtotal=14: nejvetsi celkovy pocet smen
         maxTotal=14,
-        # - maxHours=168: Maximum working hours.
+        # - maxhours=168: nejvetsi pocet pracovnich hodin
         maxHours=168,
-        # - maxConsecutiveDays=7: Maximum consecutive day shifts.
+        # - maxconsecutivedays=7: nejvetsi pocet dennich smen za sebou
         maxConsecutiveDays=7,
-        # - maxConsecutiveNights=7: Maximum consecutive night shifts.
+        # - maxconsecutivenights=7: nejvetsi pocet nocnich smen za sebou
         maxConsecutiveNights=7,
-        # - restEnabled=False: Enable minimum rest rule.
+        # - restenabled=false: zapne pravidlo minimalniho odpocinku
         restEnabled=False,
-        # - restHours=12: Minimum rest in hours.
+        # - resthours=12: minimalni odpocinek v hodinach
         restHours=12,
-        # - noDouble=False: Prevent same-day double shifts.
+        # - nodouble=false: zakaze dve smeny v jednom dni
         noDouble=False,
-        # - noDayAfterNight=False: Prevent day after night.
+        # - nodayafternight=false: zakaze denni smenu po nocni
         noDayAfterNight=False,
-        # - qualification=None: Required qualification name.
+        # - qualification=none: nazev pozadovane kvalifikace
         qualification=None,
-        # - qualificationDay=0: Qualified doctors required daytime.
+        # - qualificationday=0: pozadovany pocet kvalifikovanych lekaru pres den
         qualificationDay=0,
-        # - qualificationNight=0: Qualified doctors required nighttime.
+        # - qualificationnight=0: pozadovany pocet kvalifikovanych lekaru v noci
         qualificationNight=0,
     )
 
 
 # === Method: employee ===
-# Returns an artificial employee record using the supplied test ID.
-# Input identifier: ID supplied by calling test.
+# vrati umely zaznam zamestnance se zadanym testovacim identifikatorem.
+# vstup identifier: identifikator dodany volajicim testem
 def employee(identifier="2"):
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return dict(
-        # - id: Record identifier.
+        # - id: identifikator zaznamu
         id=identifier,
-        # - name='Test Staff': Display name.
+        # - name='test staff': zobrazovane jmeno
         name="Test Staff",
-        # - email: Account email address.
+        # - email: emailova adresa uctu
         email=f"staff{identifier}@example.com",
-        # - role='staff': Account permission role.
+        # - role='staff': role urcujici opravneni uctu
         role="staff",
-        # - profession='Doctor': Displayed profession name.
+        # - profession='doctor': zobrazovany nazev profese
         profession="Doctor",
-        # - professionType='doctor': Doctor or nurse category.
+        # - professiontype='doctor': kategorie lekar nebo sestra
         professionType="doctor",
-        # - active=True: Account activation flag.
+        # - active=true: priznak aktivniho uctu
         active=True,
-        # - qualifications: Employee qualification names.
+        # - qualifications: nazvy kvalifikaci zamestnance
         qualifications=[],
     )
 
 
 # === Method: workspace ===
-# Returns an artificial workspace for isolated HTTP routing tests.
-# Inputs: No arguments from caller.
+# vrati umely pracovni prostor pro oddelene testy http smerovani.
+# vstupy: volajici nepredava zadne argumenty
 def workspace():
-    # - Return the computed result.
+    # - vrati vypocitanou hodnotu
     return dict(
-        # - employees: Employee response records.
+        # - employees: odpovedi s udaji zamestnancu
         employees=[employee()],
-        # - schedules: Schedule response records.
+        # - schedules: odpovedi s udaji rozpisu
         schedules=[],
-        # - requests: Employee planning requests.
+        # - requests: planovaci pozadavky zamestnancu
         requests=[],
-        # - swaps: Shift exchange offers.
+        # - swaps: nabidky vymeny smen
         swaps=[],
-        # - settings: Shared planning configuration.
+        # - settings: sdilene nastaveni planovani
         settings=settings(),
-        # - job=None: Current generation job.
+        # - job=none: aktualni uloha generovani
         job=None,
-        # - planning: Selected period and cutoff.
-        # - month='2027-02': Planning month key.
-        # - cutoff='2027-01-25': Last staff request date.
-        # - closed=False: Staff request cutoff passed.
+        # - planning: zvolene obdobi a uzaverka
+        # - month='2027-02': klic planovaneho mesice
+        # - cutoff='2027-01-25': datum uzaverky pozadavku zamestnancu
+        # - closed=false: priznak prekrocene uzaverky pozadavku
         planning=dict(month="2027-02", cutoff="2027-01-25", closed=False),
     )

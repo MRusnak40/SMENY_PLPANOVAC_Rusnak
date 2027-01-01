@@ -1,282 +1,330 @@
-"""HTTP application; planning/business operations are delegated to services/."""
-# - CSRF: Prevent unwanted authenticated changes.
-# - CORS: Browser cross-origin access rules.
+"""http aplikace; planovani a obchodni operace predava vrstve services/."""
+# - csrf: brani nechtenym zmenam pod prihlasenym uctem
+# - cors: pravidla pristupu z jineho webu
 
-# - URL parsing helpers.
+# - rozebrani webove adresy
 from urllib.parse import urlsplit
-# - Managed startup and cleanup helpers.
+# - rizeny start a uvolneni prostredku
 from contextlib import asynccontextmanager
-# - Python log messages and writers.
+# - zpravy a zapisovace logu pythonu
 import logging
 
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi import FastAPI, Request
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi.exceptions import RequestValidationError
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi.middleware.cors import CORSMiddleware
-# - HTTP framework and dependency helpers.
+# - webovy framework a zavislosti endpointu
 from fastapi.responses import JSONResponse
-# - Database models, sessions, and queries.
+# - databazove modely, relace a dotazy
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-# - Underlying HTTP framework exceptions.
+# - vyjimky zakladniho http frameworku
 from starlette.exceptions import HTTPException
 
-# - Project API configuration helpers.
+# - pomocne funkce konfigurace api
 from config import ApiConfig, load_config
-# - Project HTTP route groups.
+# - skupiny http cest projektu
 from routers import (
+    # - router prihlaseni a spravy relace
     auth,
+    # - router spravy zamestnancu
     employees,
+    # - router ovladani vypoctu
     generation,
+    # - router prohlizeni logu
     logs,
+    # - router vyberu planovaneho obdobi
     planning,
+    # - router pozadavku zamestnancu
     requests,
+    # - router zverejnovani rozpisu
     schedules,
+    # - router ukladani nastaveni
     settings,
+    # - router uprav smen a hledani vymen
     shifts,
+    # - router nabidek a odpovedi vymen
     swaps,
+    # - router souhrnnych dat pracovniho prostoru
     workspace,
 )
-# - Project authentication and session helpers.
+# - pomocne funkce prihlaseni a relaci
 from security import LoginThrottle
-# - Shared persistent logging setup.
+# - sdilene nastaveni trvalych logu
 from logging_config import configure_logging
 
 
 # === Method: lifespan ===
-# Sets up logging and records when the application starts and stops.
-# Input app: Application supplied by FastAPI lifecycle.
-# - Manage asynchronous startup and cleanup.
+# nastavi logovani a zaznamena spusteni i ukonceni aplikace.
+# vstup app: aplikace dodana pri startu a ukonceni fastapi
+# - ridi asynchronni spusteni a uklid
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # - nastavi trvale zapisovani logu procesu
     configure_logging()
-    # - Recover interrupted jobs before serving requests.
+    # - pred obsluhou pozadavku obnovi prerusene vypocty
     from database import get_db
+    # - databazove dotazy a prace s tabulkami
     from sqlalchemy import inspect
+    # - projektove sluzby obchodnich operaci
     from services import generation, data as business_data
+    # - zvoli bezneho nebo testovaciho poskytovatele databaze
     provider = app.dependency_overrides.get(get_db, get_db)
+    # - zavola funkci poskytujici databazovou relaci
     resource = provider()
+    # - zacne chraneny blok s obsluhou chyb nebo uklidem
     try:
+        # - prevezme prvni relaci z generatoru
         db = next(resource)
+        # - obnovi vypocty jen pri existujici tabulce uloh
         if inspect(db.get_bind()).has_table("generation_jobs"):
+            # - zamkne vstupy pred obnovou uloh
             business_data.lock_inputs(db)
+            # - oznaci vypocty prerusene minulym restartem
             generation.recover_jobs(db)
+            # - potvrdi obnovene stavy v databazi
             db.commit()
+    # - zachyti selhani databazove operace
     except SQLAlchemyError:
+        # - zapise nedostupnost obnovy do varovneho logu
         logging.getLogger(__name__).warning("Generation recovery unavailable; database is not ready")
+    # - uklid se provede i pri chybe nebo preruseni
     finally:
+        # - uzavre generator poskytujici databazovou relaci
         resource.close()
-    # - Write an informational log message.
+    # - zapise informacni zpravu do logu
     logging.getLogger(__name__).info("Application started")
-    # - Handle expected operation failures.
+    # - zachyti ocekavane chyby operace
     try:
-        # - Provide resource until caller finishes.
+        # - poskytne prostredek do dokonceni volajiciho
         yield
+    # - uklid se provede i pri chybe nebo preruseni
     finally:
-        # - Join all calculation child processes.
+        # - pocka na ukonceni vsech vypocetnich procesu
         from services.processes import shutdown
+        # - zastavi a uklidi vlastnene vypocetni procesy
         shutdown()
-        # - Write an informational log message.
+        # - zapise informacni zpravu do logu
         logging.getLogger(__name__).info("Application stopped")
 
 
 # === Method: create_app ===
-# Builds the FastAPI application with routes, settings, and security checks.
-# Input config: Settings from dependency or caller.
-# Returns: FastAPI.
+# sestavi aplikaci fastapi vcetne cest, nastaveni a bezpecnostnich kontrol.
+# vstup config: nastaveni ze zavislosti nebo od volajiciho
+# vraci: objekt aplikace fastapi
 def create_app(config: ApiConfig | None = None) -> FastAPI:
-    # - Configured FastAPI application.
-    # - title='Hospital shift planning API': API documentation title.
-    # - lifespan: Application startup and shutdown handler.
+    # - nastavena aplikace fastapi
+    # - title='hospital shift planning api': nazev dokumentace api
+    # - lifespan: obsluha startu a ukonceni aplikace
     app = FastAPI(title="Hospital shift planning API", lifespan=lifespan)
-    # - Application or test configuration.
+    # - konfigurace aplikace nebo testu
     config = config or load_config()
-    # - Application or test configuration.
+    # - konfigurace aplikace nebo testu
     app.state.config = config
+    # - vytvori evidenci omezujici pokusy o prihlaseni
     app.state.login_throttle = LoginThrottle()
 
     # === Method: protect_api ===
-    # Checks HTTPS and request origins, then adds response security headers.
-    # Input request: HTTP request supplied by FastAPI.
-    # Input call_next: Next handler supplied by Starlette.
-    # - Run around each HTTP request.
+    # overi https a puvod pozadavku a prida bezpecnostni hlavicky odpovedi.
+    # vstup request: http pozadavek dodany fastapi
+    # vstup call_next: dalsi obsluha dodana knihovnou starlette
+    # - provede se kolem kazdeho http pozadavku
     @app.middleware("http")
     async def protect_api(request: Request, call_next):
-        # - Request targets log viewer.
+        # - pozadavek miri na prohlizec logu
         logs_path = request.url.path == "/logs" or request.url.path.startswith("/logs/")
-        # - Request needs HTTP security guards.
+        # - pozadavek vyzaduje bezpecnostni kontroly http
         protected_path = request.url.path.startswith("/api/") or logs_path
-        # - Apply API and log protections.
+        # - uplatni ochranu api a logu
         if protected_path:
-            # - Apply configured HTTPS-only cookie policy.
+            # - uplatni pozadavek na https cookie
             if config.cookie_secure and request.url.scheme != "https":
-                # - Return the computed result.
-                # - status_code=400: HTTP response status code.
+                # - vrati vypocitanou hodnotu
+                # - status_code=400: stavovy kod http odpovedi
                 return JSONResponse({"detail": "API vyžaduje HTTPS."}, status_code=400)
-            # - Protect requests that change data.
+            # - chrani pozadavky menici data
             if request.method not in {"GET", "HEAD", "OPTIONS"}:
-                # - Page origin from request headers.
+                # - puvodni stranka z hlavicky pozadavku
                 origin = request.headers.get("origin")
-                # - Check whether value is missing.
+                # - overi chybejici hodnotu
                 if origin is None:
-                    # - Handle expected operation failures.
+                    # - zachyti ocekavane chyby operace
                     try:
-                        # - Parsed fallback Referer header.
+                        # - rozebrana zalozni hlavicka referer
                         referrer = urlsplit(request.headers.get("referer", ""))
-                        # - Page origin from request headers.
+                        # - puvodni stranka z hlavicky pozadavku
                         origin = f"{referrer.scheme}://{referrer.netloc}"
-                    # - Handle invalid value or format.
+                    # - zachyti neplatnou hodnotu nebo format
                     except ValueError:
-                        # - Page origin from request headers.
+                        # - puvodni stranka z hlavicky pozadavku
                         origin = None
-                # - Reject untrusted request page origin.
+                # - odmitne nepovoleny puvod pozadavku
                 if origin not in config.allowed_origins:
-                    # - Return the computed result.
+                    # - vrati vypocitanou hodnotu
                     return JSONResponse(
-                        # - status_code=403: HTTP response status code.
+                        # - status_code=403: stavovy kod http odpovedi
                         {"detail": "Požadavek nemá důvěryhodný původ."}, status_code=403
                     )
-        # - HTTP response from request.
-        # - await: Wait for asynchronous operation.
+        # - http odpoved na pozadavek
+        # - await: pocka na asynchronni operaci
         response = await call_next(request)
-        # - Apply API and log protections.
+        # - uplatni ochranu api a logu
         if protected_path:
+            # - zakaze ukladani odpovedi do mezipameti
             response.headers["Cache-Control"] = "no-store"
+            # - zakaze odhadovani typu obsahu prohlizecem
             response.headers["X-Content-Type-Options"] = "nosniff"
-        # - Add log viewer security headers.
+        # - prida bezpecnostni hlavicky prohlizece logu
         if logs_path:
+            # - omezi nacitani obsahu na povolene zdroje
             response.headers["Content-Security-Policy"] = (
+                # - textova hodnota zapsana primo v kodu
                 "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
             )
+            # - zakaze odesilani adresy predchozi stranky
             response.headers["Referrer-Policy"] = "no-referrer"
-        # - Return the prepared result.
+        # - vrati pripraveny vysledek
         return response
 
-    # - Register shared HTTP request handling.
+    # - zaregistruje sdilenou obsluhu http pozadavku
     app.add_middleware(
+        # - mezivrstva pravidel pristupu z jinych webu
         CORSMiddleware,
-        # - allow_origins: Allowed browser CORS origins.
+        # - allow_origins: povolene zdrojove adresy prohlizece pro cors
         allow_origins=list(config.allowed_origins),
-        # - allow_credentials=True: Allow cookies in CORS.
+        # - allow_credentials=true: povoli posilani cookie pri cors
         allow_credentials=True,
-        # - allow_methods: Allowed HTTP request methods.
+        # - allow_methods: povolene metody http pozadavku
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        # - allow_headers: Allowed browser request headers.
+        # - allow_headers: povolene hlavicky pozadavku prohlizece
         allow_headers=["Content-Type", "X-CSRF-Token"],
     )
 
     # === Method: http_error ===
-    # Returns the HTTP error without changing authentication cookies.
-    # Input request: HTTP request supplied by FastAPI.
-    # Input error: Exception supplied by FastAPI handler.
-    # - Handle this exception in FastAPI.
+    # vrati http chybu bez zmeny prihlasovacich cookie.
+    # vstup request: http pozadavek dodany fastapi
+    # vstup error: vyjimka dodana obsluhou fastapi
+    # - obsluha teto vyjimky ve fastapi
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, error: HTTPException):
-        # - HTTP response from request.
+        # - http odpoved na pozadavek
         response = JSONResponse(
+            # - textova hodnota zapsana primo v kodu
             {"detail": error.detail},
-            # - status_code: HTTP response status code.
+            # - status_code: stavovy kod http odpovedi
             status_code=error.status_code,
-            # - headers: Request or response metadata.
+            # - headers: metadata pozadavku nebo odpovedi
             headers=error.headers,
         )
-        # A delayed rejection of an old cookie must not delete a newer login.
-        # Only successful login/refresh/logout responses modify authentication cookies.
-        # - Return the prepared result.
+        # opozdene odmitnuti stare cookie nesmi odstranit novejsi prihlaseni.
+        # prihlasovaci cookie meni pouze uspesne prihlaseni, obnoveni nebo odhlaseni.
+        # - vrati pripraveny vysledek
         return response
 
     # === Method: invalid_input ===
-    # Returns field errors without exposing submitted passwords or raw input.
-    # Input request: HTTP request supplied by FastAPI.
-    # Input error: Exception supplied by FastAPI handler.
-    # - Handle this exception in FastAPI.
+    # vrati chyby poli bez zverejneni odeslanych hesel nebo puvodniho vstupu.
+    # vstup request: http pozadavek dodany fastapi
+    # vstup error: vyjimka dodana obsluhou fastapi
+    # - obsluha teto vyjimky ve fastapi
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, error: RequestValidationError):
-        # Never echo passwords or the raw submitted body in validation errors.
-        # - Safe field error descriptions.
-        # - Comprehension: Build collection using loop.
+        # do chyb validace se nikdy nevraci hesla ani puvodni telo pozadavku.
+        # - bezpecne popisy chyb jednotlivych poli
+        # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         errors = [
-            # - join(): Join rows with matching identifiers.
+            # - join(): spoji casti nazvu pole teckou
             {"field": ".".join(map(str, item["loc"])), "message": item["msg"]}
+            # - cyklus dodava dalsi polozku vytvarene kolekce
             for item in error.errors()
         ]
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return JSONResponse(
-            # - status_code=422: HTTP response status code.
+            # - status_code=422: stavovy kod http odpovedi
             {"detail": "Neplatná vstupní data.", "errors": errors}, status_code=422
         )
 
     # === Method: service_pending ===
-    # Returns HTTP 501 when a business method is still unfinished.
-    # Input request: HTTP request supplied by FastAPI.
-    # Input error: Exception supplied by FastAPI handler.
-    # - Handle this exception in FastAPI.
+    # vrati http 501, pokud operace sluzby dosud neni hotova.
+    # vstup request: http pozadavek dodany fastapi
+    # vstup error: vyjimka dodana obsluhou fastapi
+    # - obsluha teto vyjimky ve fastapi
     @app.exception_handler(NotImplementedError)
     async def service_pending(request: Request, error: NotImplementedError):
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return JSONResponse(
-            # - status_code=501: HTTP response status code.
+            # - status_code=501: stavovy kod http odpovedi
             {"detail": f"Chybí implementace služby: {error}"}, status_code=501
         )
 
     # === Method: conflicting_data ===
-    # Returns HTTP 409 when a database constraint rejects the data.
-    # Input request: HTTP request supplied by FastAPI.
-    # Input error: Exception supplied by FastAPI handler.
-    # - Handle this exception in FastAPI.
+    # vrati http 409, pokud data odmitne databazove omezeni.
+    # vstup request: http pozadavek dodany fastapi
+    # vstup error: vyjimka dodana obsluhou fastapi
+    # - obsluha teto vyjimky ve fastapi
     @app.exception_handler(IntegrityError)
     async def conflicting_data(request: Request, error: IntegrityError):
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return JSONResponse(
-            # - status_code=409: HTTP response status code.
+            # - status_code=409: stavovy kod http odpovedi
             {"detail": "Data jsou v konfliktu s existujícím záznamem."}, status_code=409
         )
 
     # === Method: database_unavailable ===
-    # Returns HTTP 503 when a database operation fails.
-    # Input request: HTTP request supplied by FastAPI.
-    # Input error: Exception supplied by FastAPI handler.
-    # - Handle this exception in FastAPI.
+    # vrati http 503, pokud selze databazova operace.
+    # vstup request: http pozadavek dodany fastapi
+    # vstup error: vyjimka dodana obsluhou fastapi
+    # - obsluha teto vyjimky ve fastapi
     @app.exception_handler(SQLAlchemyError)
     async def database_unavailable(request: Request, error: SQLAlchemyError):
-        # - Return the computed result.
+        # - vrati vypocitanou hodnotu
         return JSONResponse(
+            # - textova hodnota zapsana primo v kodu
             {"detail": "Databáze není dostupná nebo není inicializovaná."},
-            # - status_code=503: HTTP response status code.
+            # - status_code=503: stavovy kod http odpovedi
             status_code=503,
         )
 
     # === Method: root ===
-    # Returns a small message showing that the backend is responding.
-    # Inputs: No arguments from caller.
-    # - Register this HTTP route handler.
+    # vrati kratkou zpravu potvrzujici dostupnost backendu.
+    # vstupy: volajici nepredava zadne argumenty
+    # - zaregistruje obsluhu teto http cesty
     @app.get("/")
     def root():
-        # - Return named response data.
+        # - vrati odpoved jako slovnik
         return {"message": "Backend funguje"}
 
-    # - Register this HTTP route group.
+    # - zaregistruje tuto skupinu http cest
     app.include_router(logs.router)
-    # - Process each listed option.
+    # - projde jednotlive uvedene moznosti
     for module in (
+        # - router prihlaseni a spravy relace
         auth,
+        # - router souhrnnych dat pracovniho prostoru
         workspace,
+        # - router spravy zamestnancu
         employees,
+        # - router pozadavku zamestnancu
         requests,
+        # - router ukladani nastaveni
         settings,
+        # - router ovladani vypoctu
         generation,
+        # - router vyberu planovaneho obdobi
         planning,
+        # - router zverejnovani rozpisu
         schedules,
+        # - router uprav smen a hledani vymen
         shifts,
+        # - router nabidek a odpovedi vymen
         swaps,
     ):
-        # - Register this HTTP route group.
-        # - prefix='/api': Shared route URL prefix.
+        # - zaregistruje tuto skupinu http cest
+        # - prefix='/api': spolecny zacatek adres skupiny cest
         app.include_router(module.router, prefix="/api")
-    # - Return the prepared result.
+    # - vrati pripraveny vysledek
     return app
 
 
-# - Configured FastAPI application.
+# - nastavena aplikace fastapi
 app = create_app()
