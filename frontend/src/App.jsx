@@ -39,7 +39,7 @@ const parents = {
   'swap-create': 'swaps',
   day: 'schedules',
 }
-function Sidebar({ user, route, navigate, onLogout, busy, compact = false }) {
+function Sidebar({ user, route, navigate, onLogout, busy, compact = false }) { // menu prizpusobuji roli; skutecnou ochranu operaci stale zajistuje backend.
   const items = user.role === 'admin' ? adminItems : staffItems
   const active = parents[route.name] || route.name
   return (
@@ -105,7 +105,7 @@ function Sidebar({ user, route, navigate, onLogout, busy, compact = false }) {
     </div>
   )
 }
-
+// zde drzim uzivatele, workspace a zvolenou obrazovku a propojuji stranky se sluzbami.
 export default function App() {
   const [user, setUser] = useState(null)
   const [data, setData] = useState(null)
@@ -124,7 +124,7 @@ export default function App() {
     setMobileMenu(false)
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [])
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async () => { // workspace znovu nacitam z API; zastaralou odpoved po zmene prihlaseni nepouziji.
     const epoch = authEpoch.current
     try {
       const workspace = await api.loadWorkspace()
@@ -145,7 +145,7 @@ export default function App() {
       throw failure
     }
   }, [])
-  const perform = useCallback(
+  const perform = useCallback( // spolecna cesta pro zmeny: zavolam API, obnovim workspace a zobrazim vysledek operace.
     async (method, payload, message) => {
       const epoch = authEpoch.current
       setBusy(true)
@@ -172,7 +172,7 @@ export default function App() {
     },
     [notify, refresh],
   )
-  async function login(credentials) {
+  async function login(credentials) { // prihlaseni oddeluji od nacitani workspace, aby chyba dat nezrusila uspesnou relaci.
     const epoch = ++authEpoch.current
     setBusy(true)
     setLoginError('')
@@ -196,7 +196,7 @@ export default function App() {
       if (epoch === authEpoch.current) setBusy(false)
     }
   }
-  async function logout() {
+  async function logout() { // nejdrive zrusim relaci na serveru a potom vycistim mistniho uzivatele a jeho data.
     const epoch = ++authEpoch.current
     setBusy(true)
     try {
@@ -218,7 +218,7 @@ export default function App() {
     setNotification('')
     setMobileMenu(false)
   }
-  async function retryWorkspace() {
+  async function retryWorkspace() { // opakuji pouze nacteni pracovnich dat; uzivatel nemusi znovu zadavat heslo.
     const epoch = authEpoch.current
     setBusy(true)
     setError('')
@@ -232,7 +232,7 @@ export default function App() {
       if (epoch === authEpoch.current) setBusy(false)
     }
   }
-  useEffect(() => {
+  useEffect(() => { // po obnoveni stranky zkusim obnovit prihlaseni ze serverovych cookie a nactu workspace.
     if (isDemo) return
     const epoch = authEpoch.current
     let active = true
@@ -290,7 +290,7 @@ export default function App() {
   const onProfile = (person) =>
     navigate('profile', { id: person.id, returnTo: route })
   const onReport = () => setReport(true)
-  async function onSwap(shift) {
+  async function onSwap(shift) { // nejdrive si z API vyzadam platne dvojice pro vymenu a az potom otevru vyber.
     const result = await perform('findSwapCandidates', { shiftId: shift.id })
     if (result) navigate('swap-create', { shift, candidates: result.data })
   }

@@ -23,7 +23,7 @@ import {
 // - pozastaveni a obnoveni vola controlGeneration; restart nejprve zastavi a otevre konfiguraci.
 // - skutecny vypocet bezi v backend/services/processes.py -> worker -> rules.search_batch.
 // ****************************************************************************
-
+// zde pouze ovladam backend a zobrazuji jeho stav; narocne hledani nebezi v prohlizeci.
 export function GenerationPage({ data, navigate, perform, refresh, busy }) {
   const [config, setConfig] = useState({
     month: data.planning.month,
@@ -39,7 +39,7 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
   const [tab, setTab] = useState(data.job ? 'run' : 'setup')
   const [selected, setSelected] = useState('')
   const job = data.job
-  useEffect(() => {
+  useEffect(() => { // za behu nacitam stav kazdou sekundu; pri opusteni stranky zrusim interval.
     if (job?.status !== 'running') return
     const timer = setInterval(() => {
       // chybu obnoveni zobrazi aplikace; opakovane nacitani pocka na dalsi otevreni stranky.
@@ -55,7 +55,7 @@ export function GenerationPage({ data, navigate, perform, refresh, busy }) {
     : results[0]?.id
   const active = ['running', 'paused'].includes(job?.status)
   const change = (key, value) => setConfig((c) => ({ ...c, [key]: value }))
-  async function start(event) {
+  async function start(event) { // automatickou kapacitu posilam jako null; vhodny pocet procesu urci backend podle CPU a RAM.
     event.preventDefault()
     const { processSelection, ...parameters } = config
     if (

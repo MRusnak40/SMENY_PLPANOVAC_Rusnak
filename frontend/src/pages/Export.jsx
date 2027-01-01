@@ -19,7 +19,7 @@ import {
 // - window.print otevre tiskovy dialog; uzivatel zvoli ulozeni do pdf.
 // - tabulka obsahuje den, datum, casy a jmena denni i nocni smeny.
 // ****************************************************************************
-
+// tabulku skladam z vybraneho rozpisu; PDF vytvori tiskovy dialog prohlizece.
 export function ExportPage({ data }) {
   const [month, setMonth] = useState(
     data.schedules[0]?.month || data.planning.month,
@@ -30,7 +30,7 @@ export function ExportPage({ data }) {
     schedules.find((s) => s.id === selectedId) ||
     schedules.find((s) => s.status === 'published') ||
     schedules[0]
-  const days = [...new Set(schedule?.shifts.map((s) => s.date) || [])].sort()
+  const days = [...new Set(schedule?.shifts.map((s) => s.date) || [])].sort() // radky exportu seradim podle skutecnych dat smen, nikoli podle poradoveho cisla dne.
   const names = (date, type) =>
     schedule.shifts
       .find((s) => s.date === date && s.type === type)

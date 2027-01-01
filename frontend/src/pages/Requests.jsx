@@ -17,7 +17,7 @@ import {
   Status,
   Table,
 } from '../components/ui'
-
+// prepinace meni zobrazeny seznam; vlastnictvi pozadavku a uzaverku vynucuje backend.
 export function RequestsPage({
   data,
   user,
@@ -257,7 +257,7 @@ export function RequestsPage({
 // - createRequest a updateRequest smeruji do backend/services/requests.py.
 // - check_target na serveru overi vlastnictvi a uzaverku.
 // ****************************************************************************
-
+// novy pozadavek vychazi z vybraneho obdobi; pri uprave pouziji ulozene hodnoty.
 export function RequestForm({
   data,
   user,
@@ -288,7 +288,7 @@ export function RequestForm({
     readOnly ||
     (!admin &&
       (data.planning.closed || form.from.slice(0, 7) < data.planning.month))
-  async function submit(event) {
+  async function submit(event) { // formular odeslu jako saveRequest; na seznam prejdu az po uspesnem potvrzeni API.
     event.preventDefault()
     if (await perform('saveRequest', form, 'Požadavek byl uložen.'))
       navigate('requests')

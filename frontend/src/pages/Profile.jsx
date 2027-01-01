@@ -16,7 +16,7 @@ import {
 // - profil zobrazuje profesi a kvalifikace.
 // - profesni udaje vidi vlastnik uctu a vedeni.
 // ****************************************************************************
-
+// profesni udaje dostavam z API podle role; u kolegu zustavaji soukrome hodnoty skryte.
 export function ProfilePage({
   data,
   user,
@@ -32,7 +32,7 @@ export function ProfilePage({
       ? { ...user, ...data.employees.find((p) => p.id === id) }
       : data.employees.find((p) => p.id === id)
   if (!person) return <Empty title="Profil nenalezen" />
-  const requests = data.requests.filter(
+  const requests = data.requests.filter( // dovolenou pro vlastni profil vybiram z pozadavku dostupnych prihlasenemu uzivateli.
     (r) => r.employeeId === id && r.type === 'Dovolená',
   )
   return (

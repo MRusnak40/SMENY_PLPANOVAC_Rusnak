@@ -1,5 +1,5 @@
 export const weekdays = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne']
-export function monthsAround(month) {
+export function monthsAround(month) { // pripravim sousedni mesice pro vyber; u dat pouzivam poledne, abych omezil posun dne.
   const date = new Date(`${month}-15T12:00:00`)
   return [-1, 0, 1].map((delta) => {
     const value = new Date(date.getFullYear(), date.getMonth() + delta, 15, 12)
@@ -27,7 +27,7 @@ export const initials = (name) =>
     .map((word) => word[0])
     .slice(0, 2)
     .join('')
-export function calendarDays(month) {
+export function calendarDays(month) { // mesic doplnim prazdnymi bunkami, aby prvni den lezel ve spravnem sloupci tydne.
   const first = new Date(`${month}-01T12:00:00`)
   const offset = (first.getDay() + 6) % 7
   const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()

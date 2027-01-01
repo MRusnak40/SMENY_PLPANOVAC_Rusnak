@@ -25,6 +25,42 @@ MAX_RECORD_CHARS = 8192
 MAX_RESPONSE_CHARS = 262144
 
 
+def clear_logs(directory: Path) -> dict:
+    cleared = unavailable = 0
+    try:
+        paths = list(directory.iterdir())
+    except FileNotFoundError:
+        return {"cleared": 0, "unavailable": 0}
+    for path in paths:
+        if not _NAME.fullmatch(path.name):
+            continue
+        try:
+            before = path.lstat()
+            if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+                continue
+            flags = os.O_WRONLY | getattr(os, "O_BINARY", 0)
+            flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            descriptor = os.open(path, flags)
+            try:
+                current = os.fstat(descriptor)
+                if (
+                    not stat.S_ISREG(current.st_mode)
+                    or current.st_nlink != 1
+                    or (current.st_dev, current.st_ino) != (before.st_dev, before.st_ino)
+                ):
+                    unavailable += 1
+                    continue
+                os.ftruncate(descriptor, 0)
+                cleared += 1
+            finally:
+                os.close(descriptor)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            unavailable += 1
+    return {"cleared": cleared, "unavailable": unavailable}
+
+
 # === metoda: _records ===
 # nacte omezeny konec souboru a spoji radky jednoho zaznamu logu.
 # vstup path: cesta k souboru od volajiciho

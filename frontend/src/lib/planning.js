@@ -1,4 +1,4 @@
-export const defaultSettings = {
+export const defaultSettings = { // vychozi hodnoty slouzi formulari; samy nevytvareji ulozene nastaveni v databazi.
   dayTotal: 0,
   nightTotal: 0,
   dayDoctors: 0,
@@ -27,7 +27,7 @@ export const defaultSettings = {
   coverageProfiles: [],
   limitRules: [],
 }
-
+// ze zakladniho obsazeni vytvorim ctyri profily: vsedni den a vikend, denni a nocni.
 export function staffingProfiles(settings) {
   return ['weekdays', 'weekends'].flatMap((dayKind) =>
     ['day', 'night'].map((shiftType) => ({
@@ -44,7 +44,7 @@ export function staffingProfiles(settings) {
     })),
   )
 }
-
+// zohlednim i mesice skutecnych smen, aby sel zobrazit rozpis pres hranici mesice.
 export const scheduleMonths = (schedules) =>
   [
     ...new Set(
@@ -54,17 +54,17 @@ export const scheduleMonths = (schedules) =>
       ]),
     ),
   ].sort()
-
+// do pohledu zaradim rozpis, ktery ma v danem mesici alespon jednu smenu.
 export const schedulesForMonth = (schedules, month) =>
   schedules.filter(
     (s) =>
       s.month === month ||
       s.shifts.some((shift) => shift.date.startsWith(month)),
   )
-
+// intervaly porovnavam jako ISO datumy YYYY-MM-DD, jejich poradi odpovida datumum.
 export const overlapsMonth = (from, to, month) =>
   from <= `${month}-31` && to >= `${month}-01`
-
+// dnesni datum pocitam v Praze, aby uzaverka souhlasila s casovym pasmem backendu.
 export function todayInPrague() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Prague',

@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-
+/* v @theme mam vlastni barvy a fonty; Tailwind je pouziva v tridach jako bg-brand a text-ink. */
 @theme {
   --font-sans: 'Segoe UI', Inter, Arial, sans-serif;
   --color-brand: #426e9c;

@@ -11,7 +11,7 @@ import {
   Input,
   Notice,
 } from '../components/ui'
-
+// formular predava prihlaseni do App; heslo a opravneni u skutecneho API overuje backend.
 export default function Login({ onLogin, busy, error }) {
   const [email, setEmail] = useState(isDemo ? 'jan@smeny.demo' : '')
   const [password, setPassword] = useState(isDemo ? 'demo123' : '')
@@ -24,7 +24,7 @@ export default function Login({ onLogin, busy, error }) {
   const [pickerEnabled, setPickerEnabled] = useState(isDemo)
   const [pickerError, setPickerError] = useState('')
   const [savingAccount, setSavingAccount] = useState(null)
-  useEffect(() => {
+  useEffect(() => { // vyvojovy vyber uctu zobrazim jen tehdy, kdyz ho server vylozene povoli.
     if (isDemo) return
     let active = true
     api.getLoginAccounts().then(
@@ -41,7 +41,7 @@ export default function Login({ onLogin, busy, error }) {
       active = false
     }
   }, [])
-  useEffect(() => {
+  useEffect(() => { // ulozene prihlaseni nabidne spravce udaju prohlizece; rucni zadani zustava dostupne.
     if (isDemo) return
     const controller = new AbortController()
     credentialRequest.current = controller
@@ -62,7 +62,7 @@ export default function Login({ onLogin, busy, error }) {
   function cancelCredentialRequest() {
     credentialRequest.current?.abort()
   }
-  async function choose(person) {
+  async function choose(person) { // vybrany ucet predvyplnim; samotne prihlaseni stale musi potvrdit API.
     cancelCredentialRequest()
     const enteredPassword =
       accountPasswords[person.email.toLowerCase()] ?? person.password ?? ''

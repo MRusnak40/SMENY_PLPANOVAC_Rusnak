@@ -18,21 +18,21 @@
 ## 1. Projekt a autorství
 
 - Název: Plánování směn v nemocnici.
-- Autor: Matyáš Rusnák.
+- Jmenuji se Matyáš Rusnák.
 - Kontakt: rusnak@spsejecna.cz.
 - Datum: 2. 1. 2027.
-- Škola: SPŠE Ječná.
-- Projekt: Programování (PV), 4. ročník, školní rok 2026/2027.
+- Studuji na SPŠE Ječná.
+- Svůj projekt jsem vytvořil pro Programování (PV), 4. ročník, školní rok 2026/2027.
 - Cílová URL: https://facerec.dev.spsejecna.net/smeny/.
 
 | Část | Autorství / původ |
 | --- | --- |
-| Aplikační kód v backend/ a frontend/src/ | Projekt Matyáše Rusnáka; při tvorbě a úpravách byla použita AI asistence Codex. |
-| start.ps1, stop.ps1, SQL, Docker a konfigurace proxy | Součást projektu; úpravy s AI asistencí. |
-| README a sjednocené PDF | Dokumentace projektu sestavená s AI asistencí z dodaných podkladů a zdrojů. |
-| Workflow, E-R model a wireframe v DESCRIPTION/ | Podklady Matyáše Rusnáka dodané k projektu. |
-| SVG ikony a favicon | Součást aplikačního kódu projektu Matyáše Rusnáka s AI asistencí. |
-| Knihovny třetích stran | Samostatné balíčky jejich autorů; přehled verzí a licencí níže. |
+| Aplikační kód v backend/ a frontend/src/ | Můj aplikační kód; při tvorbě a úpravách jsem použil AI asistenci Codex. |
+| start.ps1, stop.ps1, SQL, Docker a konfigurace proxy | Připravil a upravil jsem je s AI asistencí. |
+| README a sjednocené PDF | Dokumentaci jsem sestavil s AI asistencí z podkladů a zdrojového kódu. |
+| Workflow, E-R model a wireframe v DESCRIPTION/ | Moje podklady k projektu. |
+| SVG ikony a favicon | Součást mého aplikačního kódu, na kterém jsem pracoval s AI asistencí. |
+| Knihovny třetích stran | Použil jsem samostatné balíčky třetích stran; jejich verze a licence uvádím níže. |
 
 ## 2. Podklady a modely
 
@@ -53,21 +53,22 @@
 ## 3. Architektura, rozhraní a technologie
 
 - Prohlížeč → reverse proxy → frontend Nginx → FastAPI → PostgreSQL.
-- Frontend: React, Vite, Tailwind CSS; obraz pro VPS používá statické sestavení.
-- Backend: Python, FastAPI, SQLAlchemy, psycopg; jeden Uvicorn worker vlastní výpočetní procesy.
-- Výpočet: multiprocessing se startem spawn; koordinační vlákno, fronty, události, dělení nepřekrývajících se úloh.
-- Databáze: PostgreSQL 17, perzistentní svazek postgres_data.
-- Protokoly: HTTPS/TLS a HTTP, JSON přes REST API; PostgreSQL protokol uvnitř Docker sítě.
-- Přihlášení: Argon2, neprůhledné přístupové a obnovovací tokeny, HttpOnly cookie, CSRF a kontrola Origin.
+- Ve frontendu používám React, Vite a Tailwind CSS; pro VPS připravuji statické sestavení.
+- Tailwind CSS 4.3.5 používám přes utility v className. Vlastní barvy a fonty mám v frontend/src/index.css v @theme; zpracování zajišťuje @tailwindcss/vite ve frontend/vite.config.js.
+- V backendu používám Python, FastAPI, SQLAlchemy a psycopg; výpočetní procesy spravuje jeden Uvicorn worker.
+- Pro výpočet používám multiprocessing se startem spawn, koordinační vlákno, fronty, události a dělení nepřekrývajících se úloh.
+- Data ukládám do PostgreSQL 17, v perzistentním svazku postgres_data.
+- Používám HTTPS/TLS, HTTP a JSON přes REST API; protokol PostgreSQL na VPS komunikuje po loopbacku.
+- Pro přihlášení používám Argon2, neprůhledné přístupové a obnovovací tokeny, HttpOnly cookie, CSRF a kontrolu Origin.
 - Přístupový token: standardně 300 s. Obnovovací token rotuje; přihlášení má pevný limit 604800 s.
 - Databáze ukládá otisky tokenů. Změna účtu ruší jeho relace; opakované použití obnovovacího tokenu ruší rodinu tokenů.
 - HTTPS cookie zůstávají na cestě /; proxy přepisuje cestu obnovovací cookie na /smeny/api/auth.
-- Externí aplikační služby: žádné. Pro instalaci jsou potřeba Docker registry, npm a PyPI; pro zveřejnění školní DNS a HTTPS reverse proxy.
+- Externí aplikační služby nepoužívám. K instalaci využívám Docker registry, npm a PyPI; pro zveřejnění počítám se školním DNS a HTTPS reverse proxy.
 
 ### Verze knihoven
 
-- Frontend: přesné verze z frontend/package-lock.json.
-- Backend: zaznamenané verze z výchozího prostředí projektu; požadavky instalace určuje backend/requirements.txt.
+- Přesné verze frontendových knihoven uvádím podle frontend/package-lock.json.
+- U backendu uvádím verze z výchozího prostředí mého projektu; požadavky instalace mám v backend/requirements.txt.
 - Obrazy: python:3.12-slim, node:22-alpine, postgres:17, nginx:stable-alpine; tagy neurčují přesnou opravnou verzi.
 
 | Knihovna | Verze | Licence |
@@ -108,6 +109,7 @@
 | POST | /auth/login, /auth/refresh, /auth/logout | Přihlášení, obnova, odhlášení. |
 | GET | /auth/me, /workspace | Přihlášený účet a data filtrovaná podle role. |
 | GET | /logs?limit=200 | Vedení; limit 1–500 záznamů. |
+| POST | /logs/clear | Vedení; vyčištění aktuálních a rotovaných aplikačních logů. |
 | POST / PATCH | /employees / /employees/{id} | Vedení; vytvoření, úprava, deaktivace zaměstnance. |
 | POST / PATCH | /requests / /requests/{id} | Vlastní požadavky do uzávěrky; vedení i po uzávěrce. |
 | POST | /requests/submit, /requests/{id}/decision | Odeslání; rozhodnutí approved/rejected provádí vedení. |
@@ -124,8 +126,8 @@
 
 ## 4. Databáze
 
-- 21 tabulek. Atributy, datové typy a vazby jsou v E-R modelu přiloženém na konci PDF.
-- Přesné délky, výchozí hodnoty a úplná omezení: [backend/schema.sql](backend/schema.sql).
+- V databázi používám 21 tabulek. Jejich atributy, datové typy a vazby uvádím v přiloženém E-R modelu.
+- Přesné délky, výchozí hodnoty a úplná omezení jsem zapsal do [backend/schema.sql](backend/schema.sql).
 - PK = primární klíč, FK = cizí klíč, UQ = unikátní omezení, NN = NOT NULL.
 - Typy modelu: int = INTEGER/SERIAL, varchar = VARCHAR, bool = BOOLEAN, date = DATE, datetime = TIMESTAMP WITH TIME ZONE, decimal = NUMERIC; opakované dny používají INTEGER[].
 
@@ -249,13 +251,13 @@
 - Pro instalaci: SSH/SFTP, přístup k registrům balíčků, oprávnění spouštět Docker.
 - Python 3.12, Node.js 22, PostgreSQL 17 a Nginx běží v kontejnerech; na hostu se samostatně neinstalují.
 - Prohlížeč s JavaScriptem, cookie a tiskem do PDF.
-- Doporučení pro malé školní vstupy: 4 vCPU, 4 GB RAM, 20 GB SSD; náročné hledání vyžaduje více prostředků.
+- Pro malé školní vstupy doporučuji 4 vCPU, 4 GB RAM a 20 GB SSD; náročné hledání vyžaduje více prostředků.
 - CPU hledání roste kombinatoricky; použít LIMIT/TIMEOUT podle dostupných prostředků.
 
 ### Místní spuštění ve Windows
 
-- Nainstalovat a spustit Docker Desktop s Linux kontejnery.
-- V kořeni vytvořit .env s POSTGRES_PASSWORD.
+- Pro místní spuštění nainstaluji a spustím Docker Desktop s Linux kontejnery.
+- V kořeni vytvořím .env s POSTGRES_PASSWORD.
 
 ```powershell
 powershell -File .\start.ps1
@@ -274,7 +276,7 @@ docker compose exec backend python create_manager.py
 - Aplikace: 127.0.0.1:8085. Backend: 127.0.0.1:18085. PostgreSQL: 127.0.0.1:55435.
 - Veřejné HTTPS zajišťuje školní proxy. Existující Nginx router naslouchá na portu 8080.
 
-1. Připojit se a nahrát projekt do vlastního adresáře /home/jouda/smeny. Vynechat .git, místní .env, .venv, node_modules a logy.
+1. Pro nasazení se připojím a nahraji svůj projekt do /home/jouda/smeny. Vynechám .git, místní .env, .venv, node_modules a logy.
 
 ```bash
 ssh jouda@dev.spsejecna.net -p 20335
@@ -284,8 +286,8 @@ chmod 600 .env
 nano .env
 ```
 
-2. Vyplnit vlastní POSTGRES_PASSWORD. DB_PORT=55435 a BACKEND_PORT=18085 změnit jen při kolizi; port aplikace zůstává 8085.
-3. Sestavit a spustit služby, vytvořit tabulky a účet vedení:
+2. Vyplním vlastní POSTGRES_PASSWORD. DB_PORT=55435 a BACKEND_PORT=18085 změním jen při kolizi; port aplikace ponechám 8085.
+3. Sestavím a spustím služby, vytvořím tabulky a účet vedení:
 
 ```bash
 docker compose -f docker-compose.vps.yml up -d --build
@@ -294,7 +296,7 @@ docker compose -f docker-compose.vps.yml exec backend python migrate_db.py
 docker compose -f docker-compose.vps.yml exec backend python create_manager.py
 ```
 
-4. Zálohovat /home/jouda/web-router/nginx.conf. Do existujícího server bloku na portu 8080 vložit obsah [nginx-router-smeny.conf](nginx-router-smeny.conf):
+4. Zálohuji /home/jouda/web-router/nginx.conf. Do existujícího server bloku na portu 8080 vložím obsah [nginx-router-smeny.conf](nginx-router-smeny.conf):
 
 ```nginx
 location = /smeny {
@@ -310,8 +312,8 @@ location /smeny/ {
 }
 ```
 
-5. V existujícím routeru ověřit konfiguraci pomocí nginx -t a načíst ji pomocí nginx -s reload podle jeho dosavadního spuštění. Ostatní aplikace se nerestartují.
-6. Otevřít veřejnou URL a přihlásit se vytvořeným účtem.
+5. V existujícím routeru ověřím konfiguraci pomocí nginx -t a načtu ji pomocí nginx -s reload podle jeho dosavadního spuštění. Ostatní aplikace nerestartuji.
+6. Otevřu veřejnou URL a přihlásím se vytvořeným účtem.
 
 - Router odstraní prefix /smeny/ před předáním na 8085. Frontend proto servíruje soubory z kořene, ale sestavení používá base=/smeny/ a API /smeny/api.
 - Frontend předává /api a /logs backendu na loopbacku. Proxy zachovává HTTPS, přepisuje cestu obnovovací cookie a adresy přesměrování pod /smeny/.
@@ -331,9 +333,8 @@ location /smeny/ {
 | SSH/SFTP | dev.spsejecna.net, uživatel jouda | TCP 20335 |
 
 - Host networking nepoužívá Docker bridge, kontejnerové DNS ani vlastní Docker CIDR. Všechny tři služby naslouchají jen na loopbacku.
-- Projekt nenastavuje rozsah klientské a školní sítě. Původní síťový podklad v DESCRIPTION zůstává beze změny.
+- Ve svém projektu nenastavuji rozsah klientské a školní sítě. Původní síťový podklad ponechávám v DESCRIPTION.
 - smeny_postgres_data uchovává DB; smeny_backend_logs uchovává logy i po odstranění kontejnerů.
-- Logy: docker compose -f docker-compose.vps.yml logs; podrobné logy vedení na /smeny/logs.
 - SQL konzole: docker compose -f docker-compose.vps.yml exec db psql -h 127.0.0.1 -p 55435 -U smeny -d smeny; použít nastavený DB_PORT. Ukončení pomocí \q.
 - init_db.py vytváří chybějící tabulky, nemigruje existující. migrate_db.py provádí přídavnou migraci plánovacích dat.
 
@@ -356,15 +357,23 @@ docker compose -f docker-compose.vps.yml down --timeout 20
 - Datové svazky se zachovají; nepoužívat down -v pro běžné vypnutí.
 - Zastavení generování ani odhlášení neukončuje celou aplikaci; použít uvedený skript nebo Compose příkaz.
 
+### Logování (P07.14)
+
+- Činnost backendu, výpočetních procesů a řídicího vlákna zapisuji do backend-PID.log; záznam obsahuje čas, úroveň, název procesu, PID, název vlákna, modul a zprávu.
+- Soubory ukládám do trvalého svazku backend_logs, takže zůstávají po restartu kontejnerů i serveru. Po 5 MB soubor rotuji a ponechávám 3 záložní kopie pro každý proces.
+- Stav výpočtu, činnost procesů, počet výsledků a důvod ukončení zobrazuji na stránce Generování; důležité události a chyby zaznamenávám také do logu.
+- Prohlížeč /smeny/logs obnovuje posledních 200 záznamů každou sekundu. Jako vedení mohu po potvrzení použít Vyčistit logy; další zápis pokračuje.
+- Konzolové logy zobrazím příkazem docker compose -f docker-compose.vps.yml logs.
+
 ## 10. Právní a licenční aspekty
 
-- Školní projekt; pro vlastní aplikační kód není udělena samostatná veřejná licence.
-- Převzaté knihovny zůstávají v samostatných balíčcích. Zachovat jejich licenční texty a autorská oznámení při další distribuci.
+- Jde o můj školní projekt; pro svůj aplikační kód jsem neudělil samostatnou veřejnou licenci.
+- Převzaté knihovny ponechávám v samostatných balíčcích. Při další distribuci zachovám jejich licenční texty a autorská oznámení.
 - React, Vite, Tailwind a většina knihoven: MIT; Uvicorn a Starlette: BSD-3-Clause; psycopg: LGPL-3.0-only; PostgreSQL: PostgreSQL License; Nginx: BSD-2-Clause.
 - Osobní údaje: jméno, e-mail, profese, kvalifikace a dostupnost. Používat školní/fiktivní data; neukládat zdravotní údaje pacientů.
 - U reálného provozu musí správce určit účel, oprávnění, dobu uchování a pravidla nakládání s daty a exporty.
 - .env, hesla a tokeny nepatří do repozitáře; exporty a logy mohou obsahovat osobní/provozní údaje.
-- Za odevzdaný kód a porozumění AI výstupům odpovídá autor.
+- Za svůj odevzdaný kód a porozumění AI výstupům odpovídám já.
 
 ## 11. Verze, chyby a omezení
 
@@ -399,7 +408,7 @@ docker compose -f docker-compose.vps.yml down --timeout 20
 
 ## 12. Testování
 
-- Provedená lokální HTTP kontrola: 15 samostatných uživatelů; přihlášení, načtení workspace, uložení vlastního požadavku, obnova relace a odhlášení.
+- S AI asistencí jsem provedl lokální HTTP kontrolu 15 samostatných uživatelů: přihlášení, načtení workspace, uložení vlastního požadavku, obnovu relace a odhlášení.
 - Výsledek: 315 API a 30 frontend požadavků, 15 správně uložených soukromých požadavků, bez neočekávaných chyb.
 - Při souběhu 15 uživatelů: 95 % načtení workspace do 187 ms, maximum 203 ms.
 - Prostředí kontroly: jeden Uvicorn worker, PostgreSQL v odděleném dočasném schématu a vývojový frontend Vite.

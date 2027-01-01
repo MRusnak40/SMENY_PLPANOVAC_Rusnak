@@ -8,7 +8,7 @@ function csrfToken() {
 }
 
 // tato samostatna stranka funguje i bez sluzeb pracovniho prostoru reactu.
-export function createLogClient() {
+export function createLogClient(base = '') {
   let renewing = null
   async function send(path, options = {}) {
     const controller = new AbortController()
@@ -19,7 +19,6 @@ export function createLogClient() {
         headers['Content-Type'] = 'application/json'
       if (options.method === 'POST' && csrfToken())
         headers['X-CSRF-Token'] = csrfToken()
-      const base = window.location.pathname.replace(/\/logs\/?$/, '')
       const response = await fetch(`${base}/api${path}`, {
         ...options,
         headers,
@@ -79,9 +78,9 @@ export function createLogClient() {
   }
 }
 
-export function setupLogPage() {
+export function setupLogPage(base = '') {
   const byId = (id) => document.getElementById(id)
-  const request = createLogClient()
+  const request = createLogClient(base)
   let timer = null
   let generation = 0
   let signedIn = false
@@ -190,6 +189,31 @@ export function setupLogPage() {
       byId('logout').disabled = false
     }
   })
+  byId('clear').addEventListener('click', async () => {
+    if (!signedIn || !window.confirm('Vyčistit všechny logy?')) return
+    const active = ++generation
+    clearTimeout(timer)
+    byId('clear').disabled = true
+    byId('error').hidden = true
+    try {
+      const data = await request('/logs/clear', { method: 'POST' })
+      if (active !== generation || !signedIn) return
+      byId('output').textContent = data.unavailable
+        ? 'Některé záznamy se nepodařilo vyčistit.'
+        : 'Logy byly vyčištěny.'
+      status(`Vyčištěno ${data.cleared} souborů logů.`)
+      if (data.unavailable)
+        showError(new Error(`${data.unavailable} souborů se nepodařilo vyčistit.`))
+    } catch (error) {
+      if (active !== generation) return
+      if (error.status === 401 || error.status === 403) showLogin()
+      showError(error)
+    } finally {
+      byId('clear').disabled = false
+      if (signedIn && !paused && active === generation)
+        timer = setTimeout(poll, 1000)
+    }
+  })
   request('/auth/me')
     .then(openViewer)
     .catch((error) => {
@@ -199,4 +223,4 @@ export function setupLogPage() {
 }
 
 if (typeof document !== 'undefined' && document.getElementById('login-form'))
-  setupLogPage()
+  setupLogPage(window.location.pathname.replace(/\/logs\/?$/, ''))

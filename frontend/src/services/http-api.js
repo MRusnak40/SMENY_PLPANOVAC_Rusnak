@@ -1,5 +1,5 @@
 // operace frontendu prirazene k rozhrani fastapi.
-export function createApi(request) {
+export function createApi(request) { // zde prirazuji operacim obrazovek HTTP metodu a cestu; samotne odeslani resi http.js.
   const post = (path, body) => request(path, { method: 'POST', body })
   return {
     getLoginAccounts: () => request('/auth/accounts'),

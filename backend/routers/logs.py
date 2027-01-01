@@ -15,7 +15,7 @@ from pydantic import BaseModel
 # - dodane zavislosti databaze a opravneni
 from dependencies import ManagerUser
 # - pomocne funkce omezeneho cteni logu
-from log_reader import read_log_tail
+from log_reader import clear_logs, read_log_tail
 # - sdilene nastaveni trvalych logu
 from logging_config import log_directory
 
@@ -47,6 +47,19 @@ class LogTail(BaseModel):
     truncated: bool
     # - pocet necitelnych souboru logu
     unavailable: int
+
+
+class LogClear(BaseModel):
+    cleared: int
+    unavailable: int
+
+
+@router.post("/api/logs/clear", response_model=LogClear)
+def logs_clear(user: ManagerUser):
+    try:
+        return clear_logs(log_directory())
+    except OSError:
+        raise HTTPException(503, "Logy teď nelze vyčistit.") from None
 
 
 # === metoda: logs_page ===

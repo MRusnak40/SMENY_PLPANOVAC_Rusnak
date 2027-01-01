@@ -20,7 +20,7 @@ import {
   Select,
   Table,
 } from '../components/ui'
-
+// seznam filtruji jen pro zobrazeni; ulozena data meni az formular pres API.
 export function EmployeesPage({ data, navigate }) {
   const [search, setSearch] = useState('')
   const [profession, setProfession] = useState('all')
@@ -127,7 +127,7 @@ export function EmployeesPage({ data, navigate }) {
 // - createEmployee a updateEmployee smeruji do backend/services/employees.py.
 // - neaktivni ucet plni moznost deaktivace; kvalifikace a pravidla uklada replace_employee_relations.
 // ****************************************************************************
-
+// formular naplnim existujicim zamestnancem, nebo pripravim prazdne udaje noveho uctu.
 export function EmployeeForm({ data, id, navigate, perform, busy }) {
   const original = data.employees.find((p) => p.id === id)
   const [form, setForm] = useState(
@@ -164,7 +164,7 @@ export function EmployeeForm({ data, id, navigate, perform, busy }) {
         }
       />
     )
-  async function submit(event) {
+  async function submit(event) { // ulozeni predavam pres perform; po uspechu se obnovi workspace a vratim se do seznamu.
     event.preventDefault()
     const { qualificationText, ...values } = form
     const result = await perform(

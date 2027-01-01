@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import process from 'node:process'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
-
+// Vite propojuje React a Tailwind; vyvojova proxy predava API pozadavky backendu.
 // https://vite.dev/config/
 export default defineConfig({
   devtools: {

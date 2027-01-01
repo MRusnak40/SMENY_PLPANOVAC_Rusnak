@@ -3,7 +3,7 @@ import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
-
+// tato konfigurace hlida syntaxi a pravidla React hooku; vzhled ani beh aplikace nemeni.
 export default defineConfig([
   globalIgnores(['dist']),
   {

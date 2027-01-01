@@ -55,7 +55,7 @@ export const demoAccounts = [
   },
   ...people,
 ]
-
+// zde skladam jen ukazkovy rozpis pro rozhrani, nikoli vysledek skutecneho algoritmu.
 function makeSchedule(
   month,
   id = month,
@@ -227,7 +227,7 @@ const requireAdmin = () => {
 }
 const wait = () => new Promise((resolve) => setTimeout(resolve, 180))
 const nextId = (prefix) => `${prefix}-${crypto.randomUUID()}`
-
+// postup demo vypoctu je casova simulace; fyzicke procesy spousti pouze Python backend.
 function updateJob() {
   const job = state.job
   if (!job || job.status !== 'running') return

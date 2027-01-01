@@ -102,6 +102,7 @@ test('page inserts log text safely, polls again, and clears output after access 
     'password',
     'scroll',
     'pause',
+    'clear',
     'logout',
   ]) {
     nodes.set(id, {

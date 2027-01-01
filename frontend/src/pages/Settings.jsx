@@ -20,7 +20,7 @@ import {
 // - saveSettings preda overena pole backend/services/settings.py -> save_settings.
 // - po uspechu se nacte ulozena konfigurace; nove rozepsane zmeny se zachovaji.
 // ****************************************************************************
-
+// form je mistni koncept; do databaze se pravidla dostanou az po Ulozit nastaveni.
 export function SettingsPage({ data, navigate, perform, busy }) {
   const [form, setForm] = useState(data.settings || defaultSettings)
   const unsaved =
@@ -40,7 +40,7 @@ export function SettingsPage({ data, navigate, perform, busy }) {
       />
     </Field>
   )
-  async function save(event) {
+  async function save(event) { // prevezmu potvrzene hodnoty serveru, ale neprepisu nove upravy zadane behem cekani.
     event.preventDefault()
     // zachova upravy zadane behem ukladani.
     const submitted = form

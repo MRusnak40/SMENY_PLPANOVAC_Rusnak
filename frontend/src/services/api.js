@@ -1,7 +1,7 @@
 import { demoApi } from './demo'
 import { createHttpClient } from './http'
 import { createApi } from './http-api'
-
+// zde vyberu skutecny HTTP adapter nebo ukazku; ostatni obrazovky pouzivaji stejne rozhrani.
 const source = import.meta.env.VITE_DATA_SOURCE || 'api'
 if (!['demo', 'api'].includes(source))
   throw new Error('VITE_DATA_SOURCE must be demo or api.')

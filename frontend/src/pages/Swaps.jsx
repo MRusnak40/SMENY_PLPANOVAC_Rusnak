@@ -29,7 +29,7 @@ function ShiftText({ shift }) {
     <span className="text-muted">Směna není dostupná</span>
   )
 }
-
+// zobrazuji zadosti dostupne dane roli; prava odesilatele a prijemce kontroluje API.
 export function SwapsPage({ data, user, navigate, perform, busy, notify }) {
   const admin = user.role === 'admin'
   const received = data.swaps.filter((s) => s.recipientIds.includes(user.id))
@@ -205,10 +205,10 @@ export function SwapsPage({ data, user, navigate, perform, busy, notify }) {
 // - nalezeni kandidatu resi backend/services/shifts.py -> find_swap_candidates.
 // - odeslani vola swaps.create_swap; prijeti vola swaps.respond_swap se spolecnou transakci.
 // ****************************************************************************
-
+// kandidat je dvojice zamestnanec a konkretni protismena, ne pouze jmeno kolegy.
 export function SwapCreatePage({ shift, candidates, navigate, perform, busy }) {
   const [selected, setSelected] = useState([])
-  async function submit(event) {
+  async function submit(event) { // vybrane dvojice odeslu jako createSwap; zadost sama jeste nemeni prirazeni smen.
     event.preventDefault()
     const result = await perform(
       'createSwap',
@@ -302,7 +302,7 @@ export function SwapCreatePage({ shift, candidates, navigate, perform, busy }) {
     </>
   )
 }
-
+// detail ukazuje stav nabidky a dovoluje odeslat rozhodnuti prihlaseneho prijemce.
 export function SwapDetailPage({ data, user, id, navigate, perform, busy }) {
   const [confirm, setConfirm] = useState(false)
   const swap = data.swaps.find(
@@ -318,7 +318,7 @@ export function SwapDetailPage({ data, user, id, navigate, perform, busy }) {
       />
     )
   const sender = data.employees.find((p) => p.id === swap.senderId)
-  async function respond(action) {
+  async function respond(action) { // prijeti, odmitnuti nebo zruseni predam serveru; ten provede pravidla i transakci.
     if (
       await perform(
         'respondSwap',

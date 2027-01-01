@@ -26,7 +26,7 @@ import { scheduleMonths, schedulesForMonth, todayInPrague } from '../lib/plannin
 // - pracovni prostor nacita backend/services/workspace.py -> get_workspace.
 // - pro personal server vybere jen zverejnene rozpisy.
 // ****************************************************************************
-
+// kalendar skladam z rozpisu ve workspace a mohu prepnout osobni nebo cely pohled.
 export function SchedulesPage({
   data,
   user,
@@ -268,7 +268,7 @@ export function SchedulesPage({
     </>
   )
 }
-
+// detail jednoho dne propojuje denni a nocni smenu s konkretnimi zamestnanci.
 export function DayPage({
   data,
   user,
@@ -333,7 +333,7 @@ export function DayPage({
 // - updateShift smeruje do backend/services/shifts.py -> update_shift.
 // - planning.validate_schedule musi overit cely upraveny rozpis pred ulozenim.
 // ****************************************************************************
-
+// editor posila seznam ID zamestnancu; platnost noveho obsazeni znovu overuje backend.
 function ShiftEditor({ shift, data, perform, busy, onClose }) {
   const [ids, setIds] = useState(shift.employeeIds)
   async function submit(event) {

@@ -1,5 +1,5 @@
 // ulozeni hesla obstarava spravce prihlasovacich udaju prohlizece.
-export async function readSavedLogin({
+export async function readSavedLogin({ // udaje ctu pres bezpecne rozhrani prohlizece; pri zruseni nabidky muze uzivatel psat rucne.
   email,
   mediation = 'silent',
   signal,
@@ -32,7 +32,7 @@ export async function readSavedLogin({
     return null
   }
 }
-
+// nabidnu ulozeni do spravce prohlizece; heslo neukladam do localStorage aplikace.
 export async function rememberLogin({ email, password }, name) {
   if (
     !globalThis.isSecureContext ||
