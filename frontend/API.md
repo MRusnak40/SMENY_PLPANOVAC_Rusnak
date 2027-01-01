@@ -126,7 +126,7 @@ objects with total, doctors, nurses, qualification and qualificationCount) and
 Employee inputs and private management responses additionally accept limitRules
 and cooperationRules. Public employee responses expose neither. Cooperation rows
 contain relationType, colleagueIds, shiftType, weekdays, enabled and optional
-from/to. See `backend/planning_schemas.py` for bounds and the service exercises
+from/to. See `backend/planning_schemas.py` for bounds and the service description
 for precedence. Explicit 0/False values must be preserved.
 
 Shift assignments may be empty in an edit; the service decides whether current
@@ -213,6 +213,7 @@ type Job = {
   status: 'running' | 'paused' | 'completed' | 'stopped' | 'failed'
   found: number
   target: number | null
+  timeout?: number | null // Saved TIMEOUT seconds; null in other modes
   stale: boolean // Inputs changed after this job's configuration snapshot
   reason?: string // Distinguish timeout, exhaustion, failure, and manual stop
   workers: { id: string | number; status: string; found: number }[]

@@ -153,10 +153,10 @@ export default function App() {
       try {
         const result = await api[method](payload)
         if (epoch !== authEpoch.current) return null
-        await refresh()
+        const workspace = await refresh()
         if (epoch !== authEpoch.current) return null
         if (message) notify(message)
-        return { data: result }
+        return { data: result, workspace }
       } catch (failure) {
         if (epoch !== authEpoch.current) return null
         if (failure.status === 401) {

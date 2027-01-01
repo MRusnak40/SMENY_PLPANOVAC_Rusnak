@@ -15,6 +15,8 @@ import {
 
 export function SettingsPage({ data, navigate, perform, busy }) {
   const [form, setForm] = useState(data.settings || defaultSettings)
+  const unsaved =
+    JSON.stringify(form) !== JSON.stringify(data.settings || defaultSettings)
   const change = (key, value) => setForm((f) => ({ ...f, [key]: value }))
   const number = (key, label, min = 0, max = 168) => (
     <Field label={label} key={key}>
@@ -32,7 +34,17 @@ export function SettingsPage({ data, navigate, perform, busy }) {
   )
   async function save(event) {
     event.preventDefault()
-    await perform('saveSettings', form, 'Nastavení bylo uloženo.')
+    // Keep edits made during saving.
+    const submitted = form
+    const saved = await perform(
+      'saveSettings',
+      submitted,
+      'Nastavení bylo uloženo.',
+    )
+    if (saved?.workspace?.settings)
+      setForm((current) =>
+        current === submitted ? saved.workspace.settings : current,
+      )
   }
   return (
     <>
@@ -45,6 +57,9 @@ export function SettingsPage({ data, navigate, perform, busy }) {
           <Notice>
             Nastavení ještě není uložené. Vyplň a ulož výchozí pravidla.
           </Notice>
+        )}
+        {data.settings && unsaved && (
+          <Notice>Změny ještě nejsou uložené.</Notice>
         )}
         <div className="grid items-start gap-6 xl:grid-cols-2">
           <Card className="p-6">

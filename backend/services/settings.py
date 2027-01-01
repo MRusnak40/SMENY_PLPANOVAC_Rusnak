@@ -1,4 +1,4 @@
-"""Global settings and affected-input tracking to implement."""
+"""Stored global settings and affected-input tracking."""
 # - Inputs: Supplied by calling router.
 
 # - Database models, sessions, and queries.
@@ -23,8 +23,8 @@ def save_settings(db: Session, data: SettingsPayload, actor: User) -> None:
     """Upsert singleton Settings(id=1), resolving qualification name to its FK.
 
     Save the 25 form fields and mark running AND paused jobs stale without
-    modifying their input snapshots. Confirm the existing-period cutoff policy
-    before recalculating cutoff dates. Commit the operation atomically.
+    modifying their input snapshots. Preserve existing period cutoff dates;
+    changed offsets apply to new periods. Commit the operation atomically.
     """
     # - Apply validated business operation.
     shared.manager(actor)

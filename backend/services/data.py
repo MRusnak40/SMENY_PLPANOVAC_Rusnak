@@ -263,6 +263,8 @@ def job_dto(db, row):
         id=str(row.id), month=row.period_month.strftime("%Y-%m"), mode=row.mode,
         processes=row.processes, status=row.status, found=sum(w.found for w in workers),
         target=row.solution_limit if row.mode == "LIMIT" else None,
+        # - Restore the persisted timeout option.
+        timeout=row.timeout_seconds if row.mode == "TIMEOUT" else None,
         stale=row.stale, reason=row.reason,
         # - Comprehension: Build collection using loop.
         workers=[dict(id=w.worker_no, status=w.status, found=w.found) for w in workers],

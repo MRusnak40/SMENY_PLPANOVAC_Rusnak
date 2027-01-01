@@ -59,6 +59,11 @@ staffing counts doctors with the named qualification. Empty profile configuratio
 uses shared staffing; otherwise all four weekday/weekend x day/night profiles
 are stored. Shifts last 12 hours, starting at 07:00 and 19:00.
 
+Snapshots include bounded neighboring published history for rest, consecutive
+sequences and calendar-week totals across period boundaries. Cross-period
+exchange validation simulates both changes in that context. Publication rejects
+overlap with another independently published period.
+
 Advanced global limit rules replace legacy numeric limits. Null global numeric
 values disable that limit. Individual non-null values override global values;
 null individual values inherit them. Zero and False remain explicit values.
@@ -73,6 +78,17 @@ recipient/target-shift pairs are preserved. Acceptance validates both changed
 assignments against current data and commits once, preventing double acceptance.
 
 ## Initial state
+
+Management saves staffing, qualification requirements, profiles and limit rules
+with the existing Save settings action. They are committed to PostgreSQL and
+loaded back through workspace on later visits or logins. The frontend adopts
+the canonical saved values after success and identifies unsaved edits. Changes
+made while a save is in flight remain editable drafts rather than being erased.
+
+Generation restores the process count, mode and active solution/time limit from
+the last persisted job. These options are committed when a run starts; changing
+a draft generation form alone does not start a calculation or change shared rules.
+Its month/date range comes from the saved selected planning period.
 
 Missing settings remain null. With no selected period, workspace returns a closed
 next-calendar-month preview derived from the Prague server date. This is not a
@@ -92,9 +108,15 @@ transaction and multiprocessing integration tests. Each test creates and removes
 its own random schema. These tests have passed on PostgreSQL 17 in Docker,
 including different worker PIDs, 27 expected schedules without loss/duplicates,
 LIMIT 1 and LIMIT above the solution count, TIMEOUT, pause/resume/stop, actual
-worker termination, launch failure, HTTP CRUD, and simultaneous exchange replies.
+worker termination, launch failure, direct CRUD, and simultaneous exchange replies.
 The HTTP tests still use service replacements where they test only routing or
 privacy. They are distinct from the real service/transaction tests.
+
+Testing is paused by explicit user instruction. The last complete backend run
+passed 110 tests before later changes. A full real-HTTP scenario and the latest
+boundary/publication/logging changes remain unverified. Do not write or run
+further tests until authorized. [Development issues](../../DEVELOPMENT_ISSUES.md)
+records failures, corrections and their individual verification states.
 
 The search is exhaustive and its worst-case cost grows exponentially with staff
 and period size. No production-scale performance claim is made. A full browser

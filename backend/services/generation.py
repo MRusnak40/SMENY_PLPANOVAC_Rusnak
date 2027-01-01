@@ -1,6 +1,7 @@
 """Durable job lifecycle around real spawned multiprocessing workers."""
 
 from datetime import UTC, datetime
+import logging
 from fastapi import HTTPException
 from sqlalchemy import select
 from models import GenerationJob, GenerationWorker, PlanningPeriod, User
@@ -16,6 +17,7 @@ def recover_jobs(db):
     for job in db.scalars(select(GenerationJob).where(GenerationJob.status.in_(("running", "paused")))):
         # - Check whether data is missing.
         if processes.active(job.id) is None:
+            logging.getLogger(__name__).warning("Job %s interrupted by API restart", job.id)
             job.status, job.finished_at, job.resumed_at = "failed", datetime.now(UTC), None
             # - Human-readable calculation completion reason.
             job.reason = "Běh přerušen restartem aplikace; spusť nový výpočet."
@@ -43,7 +45,7 @@ def start_generation(db: Session, data: GenerationStart, actor: User) -> JobResp
     # - Selected database planning period.
     period = db.get(PlanningPeriod, data.from_date.replace(day=1))
     # - Check whether data is missing.
-    if period is None or (period.from_date, period.to_date) != (data.from_date, data.to_date):
+    if period is None or not period.is_selected or (period.from_date, period.to_date) != (data.from_date, data.to_date):
         planning.select_period(db, PlanningInput(month=data.month, from_date=data.from_date, to_date=data.to_date), actor)
         # - Serialize mutations before validating inputs.
         shared.lock_inputs(db)
@@ -162,3 +164,5 @@ def control_generation(db: Session, data: GenerationControl, actor: User) -> Non
             runtime.stopped.set()
         # - Signal the shared process event.
         runtime.running.set()
+    # - Persist the requested lifecycle transition.
+    logging.getLogger(__name__).info("Job %s action=%s actor=%s", job.id, data.action, actor.id)

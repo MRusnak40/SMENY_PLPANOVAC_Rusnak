@@ -69,6 +69,9 @@ def create_request(db: Session, data: RequestCreate, actor: User) -> RequestResp
     shared.lock_inputs(db)
     # - Check the authenticated account role.
     if actor.role == "staff":
+        # - Reject an explicitly different owner.
+        if data.employee_id is not None and data.employee_id != str(actor.id):
+            raise HTTPException(403, "Můžeš vytvářet pouze vlastní požadavky.")
         data = data.model_copy(update={"employee_id": str(actor.id), "status": "draft"})
     # - Check ownership and staff cutoff.
     check_target(db, data, actor)

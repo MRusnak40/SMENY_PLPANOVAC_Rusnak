@@ -23,18 +23,29 @@ def worker(snapshot, index, count, running, stopped, messages, barrier):
     from logging_config import configure_logging
     configure_logging()
     logger = logging.getLogger(__name__)
+    paused = False
 
     # === Method: checkpoint ===
     # Cooperatively pauses or stops without discarding the generator stack.
     # Inputs: Shared process events from worker closure.
     def checkpoint():
+        # - Reuse the worker's pause flag.
+        nonlocal paused
         while True:
             parent = mp.parent_process()
             # - Check whether data is missing.
             if stopped.is_set() or parent is not None and not parent.is_alive():
                 # - Stop this cancelled calculation.
                 raise InterruptedError
+            if not running.is_set() and not paused:
+                # - Record process pause transition.
+                logger.info("Worker %s paused", index + 1)
+                paused = True
             if running.wait(0.1):
+                if paused:
+                    # - Record process resume transition.
+                    logger.info("Worker %s resumed", index + 1)
+                    paused = False
                 # - Return the prepared result.
                 return
 

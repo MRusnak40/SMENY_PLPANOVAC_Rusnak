@@ -25,6 +25,12 @@ DESCRIPTION/          Project specifications and source wireframe
 
 ## Run with Docker Compose
 
+Project documentation has one entry point: this root `README.md`. Detailed
+descriptions are in [frontend setup](frontend/FRONTEND_SETUP.md),
+[business services](backend/services/SERVICE_DESCRIPTION.md),
+[development issues and corrections](DEVELOPMENT_ISSUES.md), and
+[project status](STATUS.md).
+
 Install and start Docker Desktop with Linux containers on Windows, or use Docker Engine with the Compose plugin on Linux. Host installations of Python, Node.js, and PostgreSQL are not required for this workflow.
 
 Run all Compose commands from the project root. Before the first start, create a `.env` file next to `docker-compose.yml` and set your own database password:
@@ -114,22 +120,28 @@ installation, management first saves settings and selects a planning period.
 Until selection, the next calendar month is shown as a closed, unsaved preview;
 no settings, requests, employees, or schedules are seeded or substituted.
 
+Management rules are persisted with **Uložit nastavení** and restored from
+PostgreSQL after reopening the application. Unsaved form edits are identified.
+Generation reuses the process count, mode and active limit from the last saved
+run; its options are stored when that run starts. These latest restoration
+changes have not been retested because testing is paused by user instruction.
+
 Standalone demo mode remains available for host UI development by explicitly
 setting `VITE_DATA_SOURCE=demo`. Its sample accounts use `demo123`, changes reset
 on reload, and generation is a visual simulation. Compose selects API mode.
 
-The backend exposes the routes in the [API contract](frontend/API.md), including login, rotating access/refresh tokens, current-account lookup, and logout. Business endpoints validate inputs and enforce access boundaries before calling database-backed services. See [business services](backend/services/README.md) for rule policies, transactions, and process ownership.
+The backend exposes the routes in the [API contract](frontend/API.md), including login, rotating access/refresh tokens, current-account lookup, and logout. Business endpoints validate inputs and enforce access boundaries before calling database-backed services. See [business services](backend/services/SERVICE_DESCRIPTION.md) for rule policies, transactions, and process ownership.
 
-Compose selects `VITE_DATA_SOURCE=api`, `VITE_API_BASE_URL=/api` and the Vite proxy target `http://backend:8000`; host development keeps `http://127.0.0.1:8000`. Polling is enabled in Compose for Windows bind mounts, following [Vite's file-watching configuration](https://vite.dev/config/server-options#server-watch). The HTTP adapter sends session cookies and CSRF headers and restores authentication after reload. Access tokens last 5 minutes by default; refresh tokens rotate without extending the original 7-day login deadline. A protected request that receives 401 is refreshed and retried once. API mode still requires implemented services. Vite environment variables are public browser configuration; never put database credentials in them. Local Compose explicitly permits loopback HTTP cookies; HTTPS deployment must set `SESSION_COOKIE_SECURE=true` and the real `APP_ALLOWED_ORIGINS`.
+Compose selects `VITE_DATA_SOURCE=api`, `VITE_API_BASE_URL=/api` and the Vite proxy target `http://backend:8000`; host development keeps `http://127.0.0.1:8000`. Polling is enabled in Compose for Windows bind mounts, following [Vite's file-watching configuration](https://vite.dev/config/server-options#server-watch). The HTTP adapter sends session cookies and CSRF headers and restores authentication after reload. Access tokens last 5 minutes by default; refresh tokens rotate without extending the original 7-day login deadline. A protected request that receives 401 is refreshed and retried once. API mode uses these database-backed services. Vite environment variables are public browser configuration; never put database credentials in them. Local Compose explicitly permits loopback HTTP cookies; HTTPS deployment must set `SESSION_COOKIE_SECURE=true` and the real `APP_ALLOWED_ORIGINS`.
 
 Compose also enables `DEV_ACCOUNT_PICKER` for testing. It stores verified readable
 password copies in a separate `dev_login_credentials` table and offers them in the
 login picker without a session. Normal authentication still checks the hash in
 `users`. The panel is optional for HTTPS staging; disable the flag and purge the
 separate table when testing ends. Setup and removal commands are in
-[frontend/README.md](frontend/README.md#api-mode-default).
+[frontend/FRONTEND_SETUP.md](frontend/FRONTEND_SETUP.md#api-mode-default).
 
-See [frontend setup](frontend/README.md) for demo accounts, source layout, and API mode configuration.
+See [frontend setup](frontend/FRONTEND_SETUP.md) for demo accounts, source layout, and API mode configuration.
 
 ## Run without application containers
 
@@ -172,6 +184,12 @@ standalone viewer's authentication, polling, revocation and text rendering.
 The full backend suite also checks log access, rotation and read bounds.
 
 ## Code checks
+
+**Current instruction:** tests are paused until the user explicitly authorizes
+them again. The commands below are reference instructions. The last complete
+backend run passed 110 tests and the frontend run passed 24, before subsequent
+code changes. These historical results do not verify the latest working tree;
+see [development issues](DEVELOPMENT_ISSUES.md) for individual verification states.
 
 From the root with backend dependencies installed:
 

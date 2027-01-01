@@ -27,12 +27,14 @@
 - Shared schedule rules implemented.
 - Real spawned multiprocessing implemented.
 - Atomic exchanges verified on PostgreSQL.
-- Process lifecycle and failure tests passing.
+- Process lifecycle and failure checks passed before the testing pause.
 - Python source annotated for students.
+- Management settings persistence and saved-form restoration implemented.
+- Generation options restored from the last persisted run.
 
 ## Current
 
-- Final assignment and integration verification.
+- Completing code and development documentation; tests paused by user request.
 
 ## Pending
 
@@ -40,3 +42,6 @@
 - Full interactive browser walkthrough pending.
 - Execution on the school PC unverified.
 - Large real-world search performance unmeasured.
+- Latest boundary-rule, publication, lifecycle-log and selection changes are unverified.
+- Latest settings-form and generation-option restoration changes are unverified.
+- Development issues and verification limits are recorded in DEVELOPMENT_ISSUES.md.

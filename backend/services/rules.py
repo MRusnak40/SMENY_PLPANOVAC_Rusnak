@@ -49,6 +49,8 @@ class Rules:
         self.requests = [row for row in snapshot["requests"] if row.get("status") in BINDING_STATUSES]
         # - Comprehension: Build collection using loop.
         self.keys = [(day, kind) for day in self.dates for kind in ("day", "night")]
+        # - Sets keep membership checks constant-time.
+        self.date_set, self.key_set = set(self.dates), set(self.keys)
         # - Context contains existing outside-period assignments.
         self.context = [(date.fromisoformat(row["date"]), row["type"], int(identifier))
                         for row in snapshot.get("context", []) for identifier in row["employeeIds"]]
@@ -223,11 +225,11 @@ class Rules:
     # Inputs candidate/complete: Assignments and final-minimum-check flag.
     def valid(self, candidate, complete=True):
         # - Check date or interval conditions.
-        if complete and set(candidate) != set(self.keys):
+        if complete and set(candidate) != self.key_set:
             # - Return the prepared result.
             return False
         # - Check date or interval conditions.
-        if any(key not in self.keys or not self.valid_shift(*key, ids) for key, ids in candidate.items()):
+        if any(key not in self.key_set or not self.valid_shift(*key, ids) for key, ids in candidate.items()):
             # - Return the prepared result.
             return False
         for identifier, employee in self.employees.items():
@@ -288,11 +290,11 @@ class Rules:
                 for scope in ("week", "period"):
                     limits, _ = self.effective(employee, day, scope)
                     # - Check whether data is missing.
-                    relevant = day in self.dates or previous_day in self.dates
+                    relevant = day in self.date_set or previous_day in self.date_set
                     if relevant and previous_end is not None and limits.get("restEnabled") and start - previous_end < limits.get("restHours", 12):
                         # - Return the prepared result.
                         return False
-                    if kind == "day" and limits.get("noDayAfterNight") and (day - timedelta(days=1), "night") in events and (day in self.dates or day - timedelta(days=1) in self.dates):
+                    if kind == "day" and limits.get("noDayAfterNight") and (day - timedelta(days=1), "night") in events and (day in self.date_set or day - timedelta(days=1) in self.date_set):
                         return False
                 previous_end = start + 12
                 previous_day = day
@@ -301,7 +303,7 @@ class Rules:
                 for day in days:
                     continues = previous and day - previous == timedelta(days=1)
                     run = run + 1 if continues else 1
-                    changed = (changed if continues else False) or day in self.dates
+                    changed = (changed if continues else False) or day in self.date_set
                     for scope in ("week", "period"):
                         limits, _ = self.effective(employee, day, scope)
                         # - Check whether data is missing.

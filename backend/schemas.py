@@ -1147,6 +1147,8 @@ class JobResponse(ApiResponse):
     found: int = Field(ge=0)
     # - LIMIT mode solution target.
     target: int | None
+    # - Saved TIMEOUT duration in seconds.
+    timeout: int | None = Field(default=None, ge=1, le=3600)
     # - Inputs changed after generation started.
     stale: bool
     reason: str | None = None

@@ -17,10 +17,11 @@ import {
 export function GenerationPage({ data, navigate, perform, refresh, busy }) {
   const [config, setConfig] = useState({
     month: data.planning.month,
-    processes: 4,
-    mode: 'LIMIT',
-    limit: 3,
-    timeout: 10,
+    // Restore the last persisted run.
+    processes: data.job?.processes ?? 4,
+    mode: data.job?.mode ?? 'LIMIT',
+    limit: data.job?.target ?? 3,
+    timeout: data.job?.timeout ?? 10,
     from: data.planning.from || '',
     to: data.planning.to || '',
   })
