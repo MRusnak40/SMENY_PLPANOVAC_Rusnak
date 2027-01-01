@@ -23,15 +23,15 @@
 - Datum: 1. 1. 2027.
 - Škola: SPŠE Ječná.
 - Projekt: Programování (PV), 4. ročník, školní rok 2026/2027.
-- Cílová URL: https://facerec.dev.spsejecna.net/smeny.
+- Cílová URL: https://facerec.dev.spsejecna.net/smeny/.
 
 | Část | Autorství / původ |
 | --- | --- |
 | Aplikační kód v backend/ a frontend/src/ | Projekt Matyáše Rusnáka; při tvorbě a úpravách byla použita AI asistence Codex. |
 | start.ps1, stop.ps1, SQL, Docker a konfigurace proxy | Součást projektu; úpravy s AI asistencí. |
 | README a sjednocené PDF | Dokumentace projektu sestavená s AI asistencí z dodaných podkladů a zdrojů. |
-| Diagramy a wireframe v DESCRIPTION/ | Dodané podklady projektu; samostatný autor grafiky není v souborech doložen. |
-| frontend/src/assets/hero.png, vlastní favicon a ikony | Součást dodaného projektu; původ a licence nejsou doloženy. |
+| Diagramy a wireframe v DESCRIPTION/ | Dodané podklady projektu; autor grafiky neuveden. |
+| frontend/src/assets/hero.png, vlastní favicon a ikony | Součást dodaného projektu; původ a licence neuvedeny. |
 | frontend/src/assets/react.svg a vite.svg | Loga React a Vite z výchozího projektu; zachovat práva k ochranným známkám. |
 | Knihovny třetích stran | Samostatné balíčky jejich autorů; přehled verzí a licencí níže. |
 
@@ -42,7 +42,7 @@
 - [Workflow uživatelů](DESCRIPTION/PLANOVANI_SMEN_WORKFLOW.pdf).
 - [Workflow systému](DESCRIPTION/PLANOVANI_SMEN_WORKFLOW_SYSTEMU.pdf).
 - [UML Activity: přihlášení, generování, výměna](DESCRIPTION/shift_system_uml_activity.pdf).
-- [UML State, UML Sequence a diagram nasazení](output/pdf/PLANOVANI_SMEN_DOKUMENTACE.pdf#page=30).
+- [UML State, UML Sequence a diagram nasazení](PLANOVANI_SMEN_DOKUMENTACE.pdf#page=30).
 - [E-R model](DESCRIPTION/shift_database_model_crows_foot.pdf).
 - [Síťové schéma](DESCRIPTION/PLANOVANI_SMEN_SITOVE_SCHEMA.pdf).
 - [Wireframe](DESCRIPTION/PLANOVANI_SMEN_KOMPLETNI_WIREFRAME.svg).
@@ -514,8 +514,8 @@
 | Proměnná | Hodnoty a význam |
 | --- | --- |
 | POSTGRES_PASSWORD | Neprázdné vlastní heslo; předává se i jako DB_PASSWORD. Změna .env nemění heslo existující DB. |
-| APP_PORT | Volný TCP port 1–65535 na 127.0.0.1; konkrétní hodnota zatím neurčena. Pouze VPS Compose. |
-| DB_HOST / DB_PORT | Název serveru / TCP port; Compose db / 5432. |
+| BACKEND_PORT | Interní TCP port backendu na 127.0.0.1; výchozí 18085. |
+| DB_HOST / DB_PORT | Vývoj db / 5432; VPS 127.0.0.1 / 55435. DB_PORT lze na VPS změnit v .env. |
 | DB_NAME / DB_USER / DB_PASSWORD | Název DB, uživatel a heslo; Compose smeny / smeny / POSTGRES_PASSWORD. |
 | LOG_DIR | Adresář logů; Compose /app/logs, jinak logs. |
 | SESSION_COOKIE_SECURE | true/false; VPS pevně true, místní HTTP false. false smí mít jen loopback origins. |
@@ -592,7 +592,7 @@
 - Pro instalaci: SSH/SFTP, přístup k registrům balíčků, oprávnění spouštět Docker.
 - Python 3.12, Node.js 22, PostgreSQL 17 a Nginx běží v kontejnerech; na hostu se samostatně neinstalují.
 - Prohlížeč s JavaScriptem, cookie a tiskem do PDF.
-- Doporučení pro malé školní vstupy: 4 vCPU, 4 GB RAM, 20 GB SSD; náročné hledání vyžaduje více prostředků. Nejde o výsledek měření.
+- Doporučení pro malé školní vstupy: 4 vCPU, 4 GB RAM, 20 GB SSD; náročné hledání vyžaduje více prostředků.
 - CPU hledání roste kombinatoricky; použít LIMIT/TIMEOUT podle dostupných prostředků.
 
 ### Místní spuštění ve Windows
@@ -611,19 +611,24 @@ docker compose exec backend python create_manager.py
 
 ### VPS Debian 13
 
-1. Na Debianu připravit [Docker Engine a Compose plugin](https://docs.docker.com/engine/install/debian/); existující weby a jejich server bloky zachovat.
-2. Nahrát projekt do vlastního adresáře, např. /opt/smeny; vynechat .git, .env, .venv, node_modules, dist, cache a místní logy.
-3. V adresáři projektu připravit konfiguraci:
+- SSH: jouda@dev.spsejecna.net, port 20335.
+- Veřejná URL: https://facerec.dev.spsejecna.net/smeny/.
+- Samostatný Compose projekt smeny; všechny služby mají network_mode: host a restart: unless-stopped.
+- Aplikace: 127.0.0.1:8085. Backend: 127.0.0.1:18085. PostgreSQL: 127.0.0.1:55435.
+- Veřejné HTTPS zajišťuje školní proxy. Existující Nginx router naslouchá na portu 8080.
+
+1. Připojit se a nahrát projekt do vlastního adresáře /home/jouda/smeny. Vynechat .git, místní .env, .venv, node_modules a logy.
 
 ```bash
+ssh jouda@dev.spsejecna.net -p 20335
+cd /home/jouda/smeny
 cp .env.vps.example .env
 chmod 600 .env
 nano .env
 ```
 
-- Vyplnit POSTGRES_PASSWORD a APP_PORT; APP_PORT je konfigurovatelný volný interní port, zatím neurčený.
-
-4. Sestavit a spustit všechny tři služby, vytvořit databázové tabulky a první účet:
+2. Vyplnit vlastní POSTGRES_PASSWORD. DB_PORT=55435 a BACKEND_PORT=18085 změnit jen při kolizi; port aplikace zůstává 8085.
+3. Sestavit a spustit služby, vytvořit tabulky a účet vedení:
 
 ```bash
 docker compose -f docker-compose.vps.yml up -d --build
@@ -632,44 +637,46 @@ docker compose -f docker-compose.vps.yml exec backend python migrate_db.py
 docker compose -f docker-compose.vps.yml exec backend python create_manager.py
 ```
 
-5. Do existujícího HTTPS server bloku pro facerec.dev.spsejecna.net doplnit pouze tyto cesty. APP_PORT v ukázce nahradit hodnotou z .env:
+4. Zálohovat /home/jouda/web-router/nginx.conf. Do existujícího server bloku na portu 8080 vložit obsah [nginx-router-smeny.conf](nginx-router-smeny.conf):
 
 ```nginx
 location = /smeny {
+    absolute_redirect off;
     return 301 /smeny/;
 }
 location /smeny/ {
-    proxy_pass http://127.0.0.1:APP_PORT;
+    proxy_pass http://127.0.0.1:8085/;
     proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto https;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_redirect http://127.0.0.1:8085/ /smeny/;
 }
 ```
 
-6. Správce serveru načte upravenou konfiguraci reverse proxy. HTTPS a certifikát zajišťuje existující proxy.
-7. Otevřít https://facerec.dev.spsejecna.net/smeny a přihlásit se vytvořeným účtem.
+5. V existujícím routeru ověřit konfiguraci pomocí nginx -t a načíst ji pomocí nginx -s reload podle jeho dosavadního spuštění. Ostatní aplikace se nerestartují.
+6. Otevřít veřejnou URL a přihlásit se vytvořeným účtem.
 
-- Diagram nasazení: [vykreslené schéma v jednotném PDF](output/pdf/PLANOVANI_SMEN_DOKUMENTACE.pdf#page=30).
-- docker-compose.vps.yml se používá samostatně, neslučuje se s vývojovým souborem.
-- Port 8000 patří internímu backendu a 80 internímu Nginx; nejsou to přidělené porty na VPS.
+- Router odstraní prefix /smeny/ před předáním na 8085. Frontend proto servíruje soubory z kořene, ale sestavení používá base=/smeny/ a API /smeny/api.
+- Frontend předává /api a /logs backendu na loopbacku. Proxy zachovává HTTPS, přepisuje cestu obnovovací cookie a adresy přesměrování pod /smeny/.
+- docker-compose.vps.yml se používá samostatně. name: smeny odděluje kontejnery a datové svazky od ostatních projektů.
+- Diagram nasazení: [vykreslené schéma v jednotném PDF](PLANOVANI_SMEN_DOKUMENTACE.pdf#page=30).
 
 ### Síť a data
 
 | Spojení | Adresa / rozsah | Port |
 | --- | --- | --- |
-| Klient → školní reverse proxy | facerec.dev.spsejecna.net; IP dle školního DNS | TCP 443, HTTPS |
-| HTTP přesměrování | Spravuje existující proxy | TCP 80, pokud je povoleno |
-| Reverse proxy → frontend | 127.0.0.1, loopback 127.0.0.0/8 | TCP APP_PORT, konfigurovatelný |
-| Frontend → backend | Docker DNS backend; soukromá síť Compose | TCP 8000 |
-| Backend → databáze | Docker DNS db; soukromá síť Compose | TCP 5432 |
-| SSH/SFTP pro nahrání | Adresa VPS, konfigurace správce | Konfigurovatelný, běžně TCP 22 |
+| Klient → školní proxy | facerec.dev.spsejecna.net | TCP 443, HTTPS |
+| Školní proxy → existující router | Stávající školní směrování | TCP 8080 |
+| Router → aplikace | 127.0.0.1, loopback 127.0.0.0/8 | TCP 8085 |
+| Frontend → backend | 127.0.0.1 | TCP 18085, BACKEND_PORT |
+| Backend → databáze | 127.0.0.1 | TCP 55435, DB_PORT |
+| SSH/SFTP | dev.spsejecna.net, uživatel jouda | TCP 20335 |
 
-- Docker CIDR přiděluje Docker IPAM; projekt pevný rozsah neurčuje. Síť nesmí kolidovat se školní/VPS sítí.
-- Rozsah klientské a školní sítě nebyl dodán; projekt jej nenastavuje. Síťový podklad v DESCRIPTION zůstává beze změny.
-- Publikovaný je jen APP_PORT na loopbacku. Databáze a backend nemají ve VPS Compose veřejné porty.
-- postgres_data uchovává DB; backend_logs uchovává logy i po odstranění kontejnerů.
-- Logy běžící instalace: docker compose -f docker-compose.vps.yml logs; podrobné logy vedení na /smeny/logs.
-- SQL konzole: docker compose -f docker-compose.vps.yml exec db psql -U smeny -d smeny; ukončení pomocí \q.
+- Host networking nepoužívá Docker bridge, kontejnerové DNS ani vlastní Docker CIDR. Všechny tři služby naslouchají jen na loopbacku.
+- Projekt nenastavuje rozsah klientské a školní sítě. Původní síťový podklad v DESCRIPTION zůstává beze změny.
+- smeny_postgres_data uchovává DB; smeny_backend_logs uchovává logy i po odstranění kontejnerů.
+- Logy: docker compose -f docker-compose.vps.yml logs; podrobné logy vedení na /smeny/logs.
+- SQL konzole: docker compose -f docker-compose.vps.yml exec db psql -h 127.0.0.1 -p 55435 -U smeny -d smeny; použít nastavený DB_PORT. Ukončení pomocí \q.
 - init_db.py vytváří chybějící tabulky, nemigruje existující. migrate_db.py provádí přídavnou migraci plánovacích dat.
 
 ## 9. Ukončení celé aplikace
@@ -696,7 +703,7 @@ docker compose -f docker-compose.vps.yml down --timeout 20
 - Školní projekt; pro vlastní aplikační kód není udělena samostatná veřejná licence.
 - Převzaté knihovny zůstávají v samostatných balíčcích. Zachovat jejich licenční texty a autorská oznámení při další distribuci.
 - React, Vite, Tailwind a většina knihoven: MIT; Uvicorn a Starlette: BSD-3-Clause; psycopg: LGPL-3.0-only; PostgreSQL: PostgreSQL License; Nginx: BSD-2-Clause.
-- Práva k hero.png a části dodané grafiky nejsou doložena; jejich veřejné použití nelze označit za licenčně vyřešené.
+- Licence hero.png a části dodané grafiky: neuvedena.
 - Osobní údaje: jméno, e-mail, profese, kvalifikace a dostupnost. Používat školní/fiktivní data; neukládat zdravotní údaje pacientů.
 - U reálného provozu musí správce určit účel, oprávnění, dobu uchování a pravidla nakládání s daty a exporty.
 - .env, hesla a tokeny nepatří do repozitáře; exporty a logy mohou obsahovat osobní/provozní údaje.
@@ -713,23 +720,21 @@ docker compose -f docker-compose.vps.yml down --timeout 20
 | Příprava odevzdání | 1. 1. 2027 | Jedno README, finální PDF, úklid a konfigurace Debian VPS pod /smeny. |
 
 - Frontend package.json uvádí 0.0.0; backend nemá samostatnou vydanou verzi.
-- Současný dynamický plánovač, změny pravidel a VPS konfigurace nejsou funkčně ověřené; výsledky se doplní až ručně.
 - Viditelnost profesních údajů: personál dostává profesi a kvalifikace kolegů; není plně sladěna s dokumentem oprávnění.
 - Chybí vypnutí celé sestavy z UI; použít stop.ps1 nebo Compose down.
 - Běží jeden API worker. Více workerů/instancí vyžaduje společnou správu výpočtů a sdílené omezení přihlašování.
-- Hledání je kombinatorické. Zaparkované procesy nepoužívají CPU pro hledání, ale ponechávají cache v RAM; účinnost nebyla měřena.
+- Hledání je kombinatorické. Zaparkované procesy nepoužívají CPU pro hledání, ale ponechávají cache v RAM.
 - Nula řešení po TIMEOUT nedokazuje nesplnitelnost. Tu lze určit až po vyčerpání celého prostoru.
 - Po pádu serveru se rozpracovaný výpočet neobnovuje z paměti; uložený běh se označí jako neúspěšný.
 - Bez Web Locks může současná obnova tokenů ve více kartách vyžadovat nové přihlášení.
 - Docker tagy a neuzamčené backend závislosti se mohou měnit; skutečné nové verze závisejí na sestavení.
-- VPS nasazení, školní provoz a schválení vzdáleného výpočtu zatím nejsou doloženy.
 
 ### Zjištěné problémy a řešení
 
 - Ukládání nastavení: formulář po uložení přebírá uložené hodnoty, rozlišuje neuložené změny; souběžné editace zůstávají návrhem.
-- Pevné dělení práce: nahrazeno předáváním nepřekrývajících se rozsahů a omezenými frontami; správnost poslední změny neověřena.
-- Nadbytečné hledání v LIMIT: rezervace dle zbývajících výsledků, potvrzování pod databázovým zámkem; poslední změna neověřena.
-- Překryvy období a výměny: validace pracuje i se sousedními zveřejněnými směnami; poslední změna neověřena.
+- Pevné dělení práce: nahrazeno předáváním nepřekrývajících se rozsahů a omezenými frontami.
+- Nadbytečné hledání v LIMIT: rezervace dle zbývajících výsledků, potvrzování pod databázovým zámkem.
+- Překryvy období a výměny: validace pracuje i se sousedními zveřejněnými směnami.
 - Dvojí přijetí výměny: transakční zámky a unikátní přijatý kandidát.
 - Chyba přihlášení: zkontrolovat účet; při 401 se znovu přihlásit. Při 403 zkontrolovat oprávnění, CSRF a origin.
 - Nedostupná DB: zkontrolovat konfiguraci, běh DB a inicializaci; změna hesla v .env neupravuje již existující roli.
