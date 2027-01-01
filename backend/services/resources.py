@@ -17,7 +17,7 @@ MAX_PROCESSES = 32
 MIB = 1024 * 1024
 
 
-# === Method: read_number ===
+# === metoda: read_number ===
 # nacte volitelne jadrove pocitadlo bez vymysleni namerene hodnoty.
 # vstup path: virtualni soubor jadra od volajiciho
 def read_number(path):
@@ -33,7 +33,7 @@ def read_number(path):
         return None
 
 
-# === Method: cgroup_paths ===
+# === metoda: cgroup_paths ===
 # najde aktualni skupinu cgroup a jeji rodice uvnitr pripojene hierarchie.
 # vstup root: koren pripojene hierarchie cgroup; preda jej volajici
 # vstup controller: volitelny ridic starsi cgroup v1; preda jej volajici; vychozi none
@@ -74,7 +74,7 @@ def cgroup_paths(root, controller=None):
         current = current.parent
 
 
-# === Method: cpu_capacity ===
+# === metoda: cpu_capacity ===
 # spocita dostupne procesory se zohlednenim afinity a kvot linuxoveho kontejneru.
 # vstupy: udaje operacniho systemu o prostredcich pouze ke cteni
 def cpu_capacity():
@@ -131,7 +131,7 @@ def cpu_capacity():
     return max(1, capacity)
 
 
-# === Method: available_memory ===
+# === metoda: available_memory ===
 # nacte dostupnou fyzickou pamet a uplatni prisnejsi limity kontejneru.
 # vstupy: pocitadla systemu a cgroup pouze ke cteni
 def available_memory():
@@ -197,7 +197,19 @@ def available_memory():
     return min(values) if values else None
 
 
-# === Method: process_budget ===
+
+
+# ****************************************************************************
+# *** navic | automaticky pocet procesu podle cpu a pameti ***
+# otazka: kde se rozhodne, kolik procesu se ma pouzit?
+# - cpu_capacity zohledni dostupne procesory, afinitu a kvoty kontejneru.
+# - available_memory nacte dostupnou pamet a limity cgroup.
+# - odhad spotreby pracovnika a rezerva omezi automaticky vyber na 1 az 32.
+# - requested ponecha rucni maximum; none znamena automatiku.
+# - jde o odhad, nikoli namerene nebo zarucene optimalni nastaveni.
+# ****************************************************************************
+
+# === metoda: process_budget ===
 # zvoli omezeny automaticky pocet procesu; nejde o namerene optimum.
 # vstup snapshot: nemenny snimek vstupu; sestavi jej planovaci sluzba
 # vstup requested: rucni maximum procesu; ze vstupu, none znamena automatiku; vychozi none

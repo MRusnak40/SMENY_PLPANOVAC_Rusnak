@@ -250,6 +250,14 @@ export function RequestsPage({
   )
 }
 
+
+
+// ****************************************************************************
+// *** povinne [p03] | pozadavky personalu ***
+// - createRequest a updateRequest smeruji do backend/services/requests.py.
+// - check_target na serveru overi vlastnictvi a uzaverku.
+// ****************************************************************************
+
 export function RequestForm({
   data,
   user,

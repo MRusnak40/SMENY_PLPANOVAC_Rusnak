@@ -16,7 +16,7 @@ from services import settings as service
 router = APIRouter(prefix="/settings", tags=["Settings"])
 
 
-# === Method: save_settings ===
+# === metoda: save_settings ===
 # ulozi overene obsazeni, limity a dalsi nastaveni planovani.
 # vstup data: overeny vstup od volajiciho nebo fastapi
 # vstup user: vedouci dodany zavislosti fastapi kontrolujici roli

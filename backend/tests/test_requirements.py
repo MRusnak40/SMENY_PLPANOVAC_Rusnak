@@ -94,10 +94,10 @@ from models import (
 )
 
 
-# === Class: RequirementsTests ===
+# === trida: RequirementsTests ===
 # sdruzuje testy, ktere knihovna unittest vyhleda a spusti.
 class RequirementsTests(unittest.TestCase):
-    # === Method: test_staffing_has_four_independent_profiles ===
+    # === metoda: test_staffing_has_four_independent_profiles ===
     # overovane chovani: overi ctyri nezavisle profily obsazeni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staffing_has_four_independent_profiles(self):
@@ -140,7 +140,7 @@ class RequirementsTests(unittest.TestCase):
                     {**settings(), "coverageProfiles": invalid}
                 )
 
-    # === Method: test_staffing_rejects_impossible_profession_and_qualification_counts ===
+    # === metoda: test_staffing_rejects_impossible_profession_and_qualification_counts ===
     # overovane chovani: overi odmitnuti nemoznych poctu profesi a kvalifikaci v obsazeni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staffing_rejects_impossible_profession_and_qualification_counts(self):
@@ -176,7 +176,7 @@ class RequirementsTests(unittest.TestCase):
                     }
                 )
 
-    # === Method: test_week_and_period_limits_coexist ===
+    # === metoda: test_week_and_period_limits_coexist ===
     # overovane chovani: overi soubezne tydenni limity a limity obdobi.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_week_and_period_limits_coexist(self):
@@ -203,7 +203,7 @@ class RequirementsTests(unittest.TestCase):
         # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         self.assertEqual([r.scope for r in data.limit_rules], ["week", "period"])
 
-    # === Method: test_weekly_limits_and_disabled_rules ===
+    # === metoda: test_weekly_limits_and_disabled_rules ===
     # overovane chovani: overi tydenni limity a vypnuta pravidla.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_weekly_limits_and_disabled_rules(self):
@@ -229,7 +229,7 @@ class RequirementsTests(unittest.TestCase):
                 # - **: rozbali slovnik na pojmenovane argumenty
                 LimitRuleInput.model_validate(dict(scope="week", **changes))
 
-    # === Method: test_enabled_rest_requires_twelve_hours ===
+    # === metoda: test_enabled_rest_requires_twelve_hours ===
     # overovane chovani: overi minimalne dvanact hodin zapnuteho odpocinku.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_enabled_rest_requires_twelve_hours(self):
@@ -258,7 +258,7 @@ class RequirementsTests(unittest.TestCase):
             LimitRuleInput(scope="week", rest_enabled=False, rest_hours=0).rest_enabled
         )
 
-    # === Method: test_dated_limits_reject_partial_or_reversed_intervals ===
+    # === metoda: test_dated_limits_reject_partial_or_reversed_intervals ===
     # overovane chovani: overi odmitnuti neuplnych nebo obracenych dat limitu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_dated_limits_reject_partial_or_reversed_intervals(self):
@@ -275,7 +275,7 @@ class RequirementsTests(unittest.TestCase):
                 # - **mapping: slouci existujici hodnoty slovniku
                 LimitRuleInput.model_validate({"scope": "period", **changes})
 
-    # === Method: test_cooperation_any_of_group_and_bounded_suspension ===
+    # === metoda: test_cooperation_any_of_group_and_bounded_suspension ===
     # overovane chovani: overi skupinu alternativnich kolegu a casove omezene vypnuti vazby.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_cooperation_any_of_group_and_bounded_suspension(self):
@@ -314,7 +314,7 @@ class RequirementsTests(unittest.TestCase):
                     {"relationType": "blocked", "colleagueIds": ["2"], **invalid}
                 )
 
-    # === Method: test_individual_rules_are_not_discarded ===
+    # === metoda: test_individual_rules_are_not_discarded ===
     # overovane chovani: overi zachovani osobnich pravidel.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_individual_rules_are_not_discarded(self):
@@ -344,7 +344,7 @@ class RequirementsTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(row.cooperation_rules[0].colleague_ids), 2)
 
-    # === Method: test_month_and_custom_period_cover_leap_year_and_year_boundary ===
+    # === metoda: test_month_and_custom_period_cover_leap_year_and_year_boundary ===
     # overovane chovani: overi mesic a vlastni obdobi v prestupnem roce a pres prelom roku.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_month_and_custom_period_cover_leap_year_and_year_boundary(self):
@@ -372,7 +372,7 @@ class RequirementsTests(unittest.TestCase):
                 # - overi vstup pomoci schematu pydantic
                 PlanningInput.model_validate(body)
 
-    # === Method: test_generation_modes_require_the_correct_parameter ===
+    # === metoda: test_generation_modes_require_the_correct_parameter ===
     # overovane chovani: overi spravny povinny parametr rezimu generovani.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_generation_modes_require_the_correct_parameter(self):
@@ -419,7 +419,7 @@ class RequirementsTests(unittest.TestCase):
         # - vyzaduje chybejici ulozenou hodnotu
         self.assertIsNone(result.timeout)
 
-    # === Method: test_recurring_availability_keeps_shift_permission_separate_from_preference ===
+    # === metoda: test_recurring_availability_keeps_shift_permission_separate_from_preference ===
     # overovane chovani: overi oddeleni povoleni smeny od preference u opakovane dostupnosti.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_recurring_availability_keeps_shift_permission_separate_from_preference(
@@ -461,7 +461,7 @@ class RequirementsTests(unittest.TestCase):
                     {**row.model_dump(by_alias=True), "recurringDays": days}
                 )
 
-    # === Method: test_recorded_is_distinct_from_approved ===
+    # === metoda: test_recorded_is_distinct_from_approved ===
     # overovane chovani: overi odlisnost evidovaneho a schvaleneho pozadavku.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_recorded_is_distinct_from_approved(self):
@@ -482,7 +482,7 @@ class RequirementsTests(unittest.TestCase):
             "approved",
         )
 
-    # === Method: test_partial_updates_preserve_omission_and_clear_overrides ===
+    # === metoda: test_partial_updates_preserve_omission_and_clear_overrides ===
     # overovane chovani: overi zachovani vynechanych poli a zruseni vyjimek pri castecne aktualizaci.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_partial_updates_preserve_omission_and_clear_overrides(self):
@@ -502,7 +502,7 @@ class RequirementsTests(unittest.TestCase):
             # - overi vstup pomoci schematu pydantic
             RequestPatch.model_validate({"from": None})
 
-    # === Method: test_empty_shift_can_be_submitted_for_server_rule_validation ===
+    # === metoda: test_empty_shift_can_be_submitted_for_server_rule_validation ===
     # overovane chovani: overi odeslani prazdne smeny k validaci serverem.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_empty_shift_can_be_submitted_for_server_rule_validation(self):
@@ -516,7 +516,7 @@ class RequirementsTests(unittest.TestCase):
                 # - employee_ids: identifikatory prirazenych zamestnancu
                 ShiftUpdate(employee_ids=ids)
 
-    # === Method: test_swap_pairs_preserve_order_and_reject_duplicates ===
+    # === metoda: test_swap_pairs_preserve_order_and_reject_duplicates ===
     # overovane chovani: overi zachovani poradi dvojic vymeny a odmitnuti duplicit.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_swap_pairs_preserve_order_and_reject_duplicates(self):
@@ -549,7 +549,7 @@ class RequirementsTests(unittest.TestCase):
                 {**body, "candidates": [body["candidates"][0]] * 2}
             )
 
-    # === Method: test_postgresql_schema_compiles_without_a_database ===
+    # === metoda: test_postgresql_schema_compiles_without_a_database ===
     # overovane chovani: overi sestaveni schematu postgresql bez databaze.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_postgresql_schema_compiles_without_a_database(self):
@@ -581,7 +581,7 @@ class RequirementsTests(unittest.TestCase):
         # - vyzaduje pravdivou podminku
         self.assertTrue(sql.rstrip().endswith("COMMIT;"))
 
-    # === Method: test_additive_migration_does_not_run_on_current_schema ===
+    # === metoda: test_additive_migration_does_not_run_on_current_schema ===
     # overovane chovani: overi, ze doplnujici migrace nic neprovadi na aktualnim schematu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_additive_migration_does_not_run_on_current_schema(self):
@@ -610,14 +610,14 @@ class RequirementsTests(unittest.TestCase):
             # - odmitne neocekavanou polozku nebo text
             self.assertNotIn("DROP TABLE", statement)
 
-    # === Method: test_database_rejects_bad_limits_counts_and_missing_colleagues ===
+    # === metoda: test_database_rejects_bad_limits_counts_and_missing_colleagues ===
     # overovane chovani: overi databazove odmitnuti chybnych limitu, poctu a chybejicich kolegu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_database_rejects_bad_limits_counts_and_missing_colleagues(self):
         # - spravce pripojeni k databazi
         engine = create_engine("sqlite://")
 
-        # === Method: functions ===
+        # === metoda: functions ===
         # prida sql funkce a kontroly cizich klicu potrebne pro testy sqlite.
         # vstup connection: otevrene pripojeni dodane sqlalchemy
         # vstup record: zaznam pripojeni dodany sqlalchemy
@@ -712,7 +712,7 @@ class RequirementsTests(unittest.TestCase):
             # - uvolni spojeni databazoveho enginu
             engine.dispose()
 
-    # === Method: test_manager_creation_accepts_eight_characters_and_hashes_password ===
+    # === metoda: test_manager_creation_accepts_eight_characters_and_hashes_password ===
     # overovane chovani: overi prijeti osmiznakoveho hesla vedouciho a vytvoreni jeho otisku.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_creation_accepts_eight_characters_and_hashes_password(self):
@@ -750,7 +750,7 @@ class RequirementsTests(unittest.TestCase):
             # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(row.role, "manager")
 
-    # === Method: test_persistent_logging_is_idempotent_and_separates_worker_files ===
+    # === metoda: test_persistent_logging_is_idempotent_and_separates_worker_files ===
     # overovane chovani: overi opakovatelnost nastaveni logu a oddelene soubory pracovnich procesu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_persistent_logging_is_idempotent_and_separates_worker_files(self):
@@ -821,7 +821,7 @@ class RequirementsTests(unittest.TestCase):
                     # - odpoji puvodni zapisovac logu
                     logger.removeHandler(handler)
 
-    # === Method: test_manager_creation_rejects_bad_email_and_short_password_before_database ===
+    # === metoda: test_manager_creation_rejects_bad_email_and_short_password_before_database ===
     # overovane chovani: overi odmitnuti chybneho emailu a kratkeho hesla vedouciho pred pristupem k databazi.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_creation_rejects_bad_email_and_short_password_before_database(

@@ -20,7 +20,16 @@ from services import data as shared
 from services.rules import Rules
 
 
-# === Method: select_period ===
+
+
+# ****************************************************************************
+# *** povinne [p04.01] | vyber obdobi ***
+# otazka: kde se vybira mesic nebo vlastni interval?
+# - vstupni schema overi hranice intervalu.
+# - ulozene pouzite obdobi nelze potichu zmenit; uzaverka se odvozuje z nastaveni.
+# ****************************************************************************
+
+# === metoda: select_period ===
 # ulozi vybrane obdobi bez zmeny dat jiz pouzitych vypoctem.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup data: overeny vstupni model; vytvori jej router nebo volajici
@@ -79,7 +88,17 @@ def select_period(db: Session, data: PlanningInput, actor: User) -> PlanningResp
                             cutoff=row.cutoff_date, closed=shared.today() >= row.cutoff_date)
 
 
-# === Method: snapshot ===
+
+
+# ****************************************************************************
+# *** povinne [p05.01, p07.05] | zmrazeni vstupu ***
+# otazka: odkud vypocet dostane sve vstupy?
+# - shared.settings nacte konfiguraci; shared.employees nacte zamestnance a osobni pravidla.
+# - pozadavky se vyberou podle prekryvu obdobi; kontext doplni okolni zverejnene smeny.
+# - vysledek je serializovatelny snimek predany procesum bez databazove relace.
+# ****************************************************************************
+
+# === metoda: snapshot ===
 # vytvori snimek skutecne konfigurace a pozadavku pro interval vcetne obou kraju.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup period: ulozene planovaci obdobi; nacte je volajici
@@ -137,7 +156,7 @@ def snapshot(db, period):
                     select(EmployeeRequest).where(EmployeeRequest.from_date <= bounds.to_date, EmployeeRequest.to_date >= bounds.from_date))])
 
 
-# === Method: assignments ===
+# === metoda: assignments ===
 # nacte identifikatory prirazeni a zachova i ulozene prazdne smeny.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup schedule_id: identifikator rozpisu; preda jej router nebo sluzba
@@ -160,7 +179,7 @@ def assignments(db, schedule_id):
     return candidate
 
 
-# === Method: validate_schedule ===
+# === metoda: validate_schedule ===
 # overi cely rozpis proti aktualne ulozenym pravidlum planovani.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup schedule_id: identifikator rozpisu; preda jej router nebo sluzba
@@ -179,7 +198,17 @@ def validate_schedule(db: Session, schedule_id: int) -> None:
         raise HTTPException(409, "Rozpis porušuje obsazení, dostupnost nebo aktivní pravidla.")
 
 
-# === Method: check_exchange ===
+
+
+# ****************************************************************************
+# *** vlastni [v10.05, v10.13] | overeni vymeny ***
+# otazka: kde se znovu overi oba zamestnanci a obe smeny?
+# - simuluje obe zmeny v dotcenych rozpisech i okolnim kontextu.
+# - rules.py -> valid pouzije stejna pravidla jako pri generovani.
+# - skutecne ulozeni obou zmen provadi swaps.respond_swap.
+# ****************************************************************************
+
+# === metoda: check_exchange ===
 # pred prijetim vymeny nasimuluje obe zmeny prirazeni.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup sender: identifikator odesilatele nabidky; ze sluzby vymen
@@ -250,7 +279,7 @@ def check_exchange(db, sender, offered, recipient, target):
     return pair
 
 
-# === Method: validate_swap ===
+# === metoda: validate_swap ===
 # nacte ulozenou nabidku a overi vybranou dvojici prijemce a smeny.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup swap_id: identifikator nabidky vymeny; z adresy nebo volajiciho

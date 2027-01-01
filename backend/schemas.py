@@ -51,7 +51,7 @@ from planning_schemas import (
 )
 
 
-# === Method: valid_identifier ===
+# === metoda: valid_identifier ===
 # odmitne identifikatory nad celochiselnym limitem databaze.
 # vstup value: hodnota pole dodana pydantic
 # vraci: textova hodnota
@@ -100,7 +100,7 @@ RequestType = Literal[
 RequestStatus = Literal["draft", "pending", "recorded", "approved", "rejected"]
 
 
-# === Class: ApiModel ===
+# === trida: ApiModel ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class ApiModel(BaseModel):
     # - nastaveni nacitani a nazvu poli pydantic
@@ -112,7 +112,7 @@ class ApiModel(BaseModel):
     )
 
 
-# === Class: ApiResponse ===
+# === trida: ApiResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class ApiResponse(ApiModel):
     # - nastaveni nacitani a nazvu poli pydantic
@@ -124,7 +124,7 @@ class ApiResponse(ApiModel):
     )
 
 
-# === Class: LoginAccountResponse ===
+# === trida: LoginAccountResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class LoginAccountResponse(ApiResponse):
     # - identifikator zaznamu
@@ -141,7 +141,7 @@ class LoginAccountResponse(ApiResponse):
     password: str | None = None
 
 
-# === Class: LoginAccountsResponse ===
+# === trida: LoginAccountsResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class LoginAccountsResponse(ApiResponse):
     # - zapnuti nebo docasne vypnuti pravidla
@@ -150,7 +150,7 @@ class LoginAccountsResponse(ApiResponse):
     accounts: list[LoginAccountResponse]
 
 
-# === Class: LoginRequest ===
+# === trida: LoginRequest ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class LoginRequest(ApiModel):
     # - emailova adresa uctu
@@ -162,7 +162,7 @@ class LoginRequest(ApiModel):
     password: SecretStr = Field(min_length=1, max_length=1024)
 
 
-# === Class: UserResponse ===
+# === trida: UserResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class UserResponse(ApiResponse):
     # - identifikator zaznamu
@@ -183,7 +183,7 @@ class UserResponse(ApiResponse):
     qualifications: list[str] = Field(default_factory=list)
 
 
-# === Class: PublicEmployeeResponse ===
+# === trida: PublicEmployeeResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class PublicEmployeeResponse(ApiResponse):
     # - identifikator zaznamu
@@ -202,7 +202,7 @@ class PublicEmployeeResponse(ApiResponse):
     active: bool
 
 
-# === Class: EmployeeResponse ===
+# === trida: EmployeeResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class EmployeeResponse(PublicEmployeeResponse):
     # - emailova adresa uctu
@@ -233,7 +233,7 @@ class EmployeeResponse(PublicEmployeeResponse):
     cooperation_rules: list[CooperationRuleInput] = Field(default_factory=list)
 
 
-# === Class: EmployeeCreate ===
+# === trida: EmployeeCreate ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class EmployeeCreate(ApiModel):
     # - zobrazovane jmeno
@@ -306,7 +306,7 @@ class EmployeeCreate(ApiModel):
         default_factory=list, max_length=200
     )
 
-    # === Method: strip_nonempty ===
+    # === metoda: strip_nonempty ===
     # odstrani okrajni mezery a odmitne prazdnou povinnou hodnotu.
     # vstup cls: aktualni trida dodana pythonem
     # vstup value: hodnota pole dodana pydantic
@@ -323,7 +323,7 @@ class EmployeeCreate(ApiModel):
         # - vrati vypocitanou hodnotu
         return value.strip()
 
-    # === Method: clean_qualifications ===
+    # === metoda: clean_qualifications ===
     # odstrani prazdne nazvy, zbytecne mezery a opakovane kvalifikace.
     # vstup cls: aktualni trida dodana pythonem
     # vstup values: hodnota pole dodana pydantic
@@ -346,7 +346,7 @@ class EmployeeCreate(ApiModel):
         # - vrati pripraveny vysledek
         return cleaned
 
-    # === Method: valid_limits ===
+    # === metoda: valid_limits ===
     # overi vzajemny soulad minim, maxim a souvisejicich limitu.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -373,7 +373,7 @@ class EmployeeCreate(ApiModel):
         return self
 
 
-# === Class: EmployeePatch ===
+# === trida: EmployeePatch ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class EmployeePatch(ApiModel):
     # - zobrazovane jmeno
@@ -449,7 +449,7 @@ class EmployeePatch(ApiModel):
         default=None, max_length=200
     )
 
-    # === Method: empty_password ===
+    # === metoda: empty_password ===
     # prazdne heslo povazuje za ponechani soucasneho hesla.
     # vstup cls: aktualni trida dodana pythonem
     # vstup value: hodnota pole dodana pydantic
@@ -462,7 +462,7 @@ class EmployeePatch(ApiModel):
         # - vrati vypocitanou hodnotu
         return None if value == "" else value
 
-    # === Method: strip_nonempty ===
+    # === metoda: strip_nonempty ===
     # odstrani okrajni mezery a odmitne prazdnou povinnou hodnotu.
     # vstup cls: aktualni trida dodana pythonem
     # vstup value: hodnota pole dodana pydantic
@@ -474,7 +474,7 @@ class EmployeePatch(ApiModel):
         # - vrati vypocitanou hodnotu
         return EmployeeCreate.strip_nonempty(value) if value is not None else value
 
-    # === Method: clean_qualifications ===
+    # === metoda: clean_qualifications ===
     # odstrani prazdne nazvy, zbytecne mezery a opakovane kvalifikace.
     # vstup cls: aktualni trida dodana pythonem
     # vstup value: hodnota pole dodana pydantic
@@ -489,7 +489,7 @@ class EmployeePatch(ApiModel):
             EmployeeCreate.clean_qualifications(value) if value is not None else value
         )
 
-    # === Method: valid_changes ===
+    # === metoda: valid_changes ===
     # overi dodana pole aktualizace a odmitne rozpory.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -532,7 +532,7 @@ class EmployeePatch(ApiModel):
         return self
 
 
-# === Class: RequestCreate ===
+# === trida: RequestCreate ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class RequestCreate(ApiModel):
     # - identifikator uctu zamestnance
@@ -567,7 +567,7 @@ class RequestCreate(ApiModel):
         default_factory=list, max_length=7
     )
 
-    # === Method: empty_colleague ===
+    # === metoda: empty_colleague ===
     # prevede prazdny identifikator kolegy na none.
     # vstup cls: aktualni trida dodana pythonem
     # vstup value: hodnota pole dodana pydantic
@@ -580,7 +580,7 @@ class RequestCreate(ApiModel):
         # - vrati vypocitanou hodnotu
         return None if value == "" else value
 
-    # === Method: valid_request ===
+    # === metoda: valid_request ===
     # overi data pozadavku, kolegy a nastaveni opakovanych dnu.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -619,7 +619,7 @@ class RequestCreate(ApiModel):
         return self
 
 
-# === Class: RequestPatch ===
+# === trida: RequestPatch ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class RequestPatch(ApiModel):
     # - identifikator uctu zamestnance
@@ -657,7 +657,7 @@ class RequestPatch(ApiModel):
         default=None, max_length=7
     )
 
-    # === Method: empty_colleague ===
+    # === metoda: empty_colleague ===
     # prevede prazdny identifikator kolegy na none.
     # vstup cls: aktualni trida dodana pythonem
     # vstup value: hodnota pole dodana pydantic
@@ -670,7 +670,7 @@ class RequestPatch(ApiModel):
         # - vrati vypocitanou hodnotu
         return None if value == "" else value
 
-    # === Method: valid_changes ===
+    # === metoda: valid_changes ===
     # overi dodana pole aktualizace a odmitne rozpory.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -712,14 +712,14 @@ class RequestPatch(ApiModel):
         return self
 
 
-# === Class: RequestDecision ===
+# === trida: RequestDecision ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class RequestDecision(ApiModel):
     # - aktualni stav zaznamu
     status: Literal["approved", "rejected"]
 
 
-# === Class: RequestResponse ===
+# === trida: RequestResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class RequestResponse(RequestCreate, ApiResponse):
     # - identifikator zaznamu
@@ -728,7 +728,7 @@ class RequestResponse(RequestCreate, ApiResponse):
     employee_id: Identifier
 
 
-# === Class: SettingsPayload ===
+# === trida: SettingsPayload ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class SettingsPayload(ApiModel):
     # - pozadovany pocet lidi v denni smene
@@ -856,7 +856,7 @@ class SettingsPayload(ApiModel):
     # - max_length=200: nejvetsi delka textu nebo seznamu
     limit_rules: list[LimitRuleInput] = Field(default_factory=list, max_length=200)
 
-    # === Method: valid_settings ===
+    # === metoda: valid_settings ===
     # overi profily obsazeni, limity smen, odpocinek a kvalifikace.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -904,13 +904,13 @@ class SettingsPayload(ApiModel):
         return self
 
 
-# === Class: PlanningInput ===
+# === trida: PlanningInput ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class PlanningInput(DatedRule):
     # - klic planovaneho mesice
     month: Month
 
-    # === Method: planning_range ===
+    # === metoda: planning_range ===
     # doplni chybejici data mesice a overi planovany interval.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -937,7 +937,7 @@ class PlanningInput(DatedRule):
         return self
 
 
-# === Class: GenerationStart ===
+# === trida: GenerationStart ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class GenerationStart(PlanningInput):
     # - klic planovaneho mesice
@@ -962,7 +962,7 @@ class GenerationStart(PlanningInput):
     # - le=3600: nejvetsi povolena hodnota vcetne
     timeout: int | None = Field(default=None, ge=1, le=3600)
 
-    # === Method: real_month ===
+    # === metoda: real_month ===
     # overi existenci zadaneho roku a mesice.
     # vstup cls: aktualni trida dodana pythonem
     # vstup value: hodnota pole dodana pydantic
@@ -976,7 +976,7 @@ class GenerationStart(PlanningInput):
         # - vrati pripraveny vysledek
         return value
 
-    # === Method: mode_configuration ===
+    # === metoda: mode_configuration ===
     # vyzaduje limit zvoleneho rezimu a vymaze nepouzite volby.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -1003,14 +1003,14 @@ class GenerationStart(PlanningInput):
         return self
 
 
-# === Class: GenerationControl ===
+# === trida: GenerationControl ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class GenerationControl(ApiModel):
     # - pozadovana ridici akce nebo akce vymeny
     action: Literal["pause", "resume", "stop"]
 
 
-# === Class: ShiftUpdate ===
+# === trida: ShiftUpdate ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class ShiftUpdate(ApiModel):
     # - identifikatory prirazenych zamestnancu
@@ -1018,7 +1018,7 @@ class ShiftUpdate(ApiModel):
     # - max_length=1000: nejvetsi delka textu nebo seznamu
     employee_ids: list[Identifier] = Field(max_length=1000)
 
-    # === Method: unique_employees ===
+    # === metoda: unique_employees ===
     # odmitne opakovany identifikator zamestnance v jedne smene.
     # vstup cls: aktualni trida dodana pythonem
     # vstup value: hodnota pole dodana pydantic
@@ -1037,7 +1037,7 @@ class ShiftUpdate(ApiModel):
         return value
 
 
-# === Class: SwapSelection ===
+# === trida: SwapSelection ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class SwapSelection(ApiModel):
     # - identifikator uctu zamestnance
@@ -1046,7 +1046,7 @@ class SwapSelection(ApiModel):
     shift_id: Identifier
 
 
-# === Class: SwapCreate ===
+# === trida: SwapCreate ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class SwapCreate(ApiModel):
     # - identifikator nabizene smeny odesilatele
@@ -1057,7 +1057,7 @@ class SwapCreate(ApiModel):
     # - max_length=1000: nejvetsi delka textu nebo seznamu
     candidates: list[SwapSelection] = Field(min_length=1, max_length=1000)
 
-    # === Method: unique_candidates ===
+    # === metoda: unique_candidates ===
     # odmitne opakovane prijemce a duplicitni vybery vymeny.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -1083,14 +1083,14 @@ class SwapCreate(ApiModel):
         return self
 
 
-# === Class: SwapRespond ===
+# === trida: SwapRespond ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class SwapRespond(ApiModel):
     # - pozadovana ridici akce nebo akce vymeny
     action: Literal["accept", "reject", "cancel"]
 
 
-# === Class: ShiftResponse ===
+# === trida: ShiftResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class ShiftResponse(ApiResponse):
     # - identifikator zaznamu
@@ -1103,7 +1103,7 @@ class ShiftResponse(ApiResponse):
     employee_ids: list[Identifier]
 
 
-# === Class: ScheduleResponse ===
+# === trida: ScheduleResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class ScheduleResponse(ApiResponse):
     # - identifikator zaznamu
@@ -1128,7 +1128,7 @@ class ScheduleResponse(ApiResponse):
     to_date: date | None = Field(default=None, alias="to")
 
 
-# === Class: SwapResponse ===
+# === trida: SwapResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class SwapResponse(ApiResponse):
     # - identifikator zaznamu
@@ -1147,7 +1147,7 @@ class SwapResponse(ApiResponse):
     # - aktualni stav zaznamu
     status: Literal["pending", "accepted", "rejected", "cancelled"]
 
-    # === Method: aligned_candidates ===
+    # === metoda: aligned_candidates ===
     # overi, ze kazdy prijemce ma prave jednu odpovidajici cilovou smenu.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -1163,7 +1163,7 @@ class SwapResponse(ApiResponse):
         return self
 
 
-# === Class: WorkerResponse ===
+# === trida: WorkerResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class WorkerResponse(ApiResponse):
     # - identifikator zaznamu
@@ -1176,7 +1176,7 @@ class WorkerResponse(ApiResponse):
     found: int = Field(ge=0)
 
 
-# === Class: JobResponse ===
+# === trida: JobResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class JobResponse(ApiResponse):
     # - identifikator zaznamu
@@ -1209,7 +1209,7 @@ class JobResponse(ApiResponse):
     workers: list[WorkerResponse]
 
 
-# === Class: PlanningResponse ===
+# === trida: PlanningResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class PlanningResponse(ApiResponse):
     # - klic planovaneho mesice
@@ -1230,7 +1230,7 @@ class PlanningResponse(ApiResponse):
     to_date: date | None = Field(default=None, alias="to")
 
 
-# === Class: WorkspaceResponse ===
+# === trida: WorkspaceResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class WorkspaceResponse(ApiResponse):
     # - odpovedi s udaji zamestnancu
@@ -1249,7 +1249,7 @@ class WorkspaceResponse(ApiResponse):
     planning: PlanningResponse
 
 
-# === Class: SwapCandidateResponse ===
+# === trida: SwapCandidateResponse ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class SwapCandidateResponse(ApiResponse):
     # - nacteny nebo sestavovany zamestnanec

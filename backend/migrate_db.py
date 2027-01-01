@@ -9,7 +9,7 @@ from sqlalchemy import inspect
 from database import engine
 
 
-# === Method: upgrade ===
+# === metoda: upgrade ===
 # doplni chybejici sloupce planovani pomoci existujici sql migrace.
 # vstup connection: otevrene pripojeni dodane sqlalchemy
 # vraci: pravdivostni hodnota true nebo false

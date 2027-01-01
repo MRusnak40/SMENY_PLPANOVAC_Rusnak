@@ -34,7 +34,7 @@ class BusinessIntegrationTests(unittest.TestCase):
     # - znovu pouzije oddelene testovaci schema postgresql
     cleanup_schema = transactions.ServiceTransactionTests.cleanup_schema
 
-    # === Method: setUp ===
+    # === metoda: setUp ===
     # vytvori oddelene schema a pred jeho odstranenim zaregistruje uklid procesu.
     # vstup self: testovaci instance z knihovny unittest
     def setUp(self):
@@ -58,7 +58,7 @@ class BusinessIntegrationTests(unittest.TestCase):
                            # - following: nasledujici krok testovaneho scenare
                            dict(table=f"{self.schema}.{name}", following=following))
 
-    # === Method: start ===
+    # === metoda: start ===
     # spusti skutecne generovani pomoci oddeleneho schematu postgresql tohoto testu.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup mode: rezim generovani; vybere jej volajici test; vychozi unlimited
@@ -87,7 +87,7 @@ class BusinessIntegrationTests(unittest.TestCase):
             # - vrati pripraveny vysledek
             return generation.start_generation(db, payload, db.get(User, 1))
 
-    # === Method: wait ===
+    # === metoda: wait ===
     # ceka na skutecne dokonceni koordinatoru nejvyse do testovaciho limitu.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup job_id: identifikator ulozene ulohy; preda jej volajici
@@ -117,7 +117,7 @@ class BusinessIntegrationTests(unittest.TestCase):
         # - ohlasi prekroceni nejzazsi doby cekani
         self.fail("Calculation did not finish before the test deadline.")
 
-    # === Method: test_employee_configuration_and_workspace_roundtrip ===
+    # === metoda: test_employee_configuration_and_workspace_roundtrip ===
     # overi skutecne zapisy zamestnance, pokrocila pravidla a ochranu soukromi.
     # vstup self: testovaci instance z knihovny unittest
     def test_employee_configuration_and_workspace_roundtrip(self):
@@ -173,7 +173,7 @@ class BusinessIntegrationTests(unittest.TestCase):
             # - overi ocekavany vysledek testu
             self.assertNotIn("email", staff.employees[0].model_dump())
 
-    # === Method: test_two_real_processes_enumerate_all_solutions ===
+    # === metoda: test_two_real_processes_enumerate_all_solutions ===
     # overi odlisna cisla bezicich procesu a vsech 27 ruznych tridennich rozpisu.
     # vstup self: testovaci instance z knihovny unittest
     def test_two_real_processes_enumerate_all_solutions(self):
@@ -198,7 +198,7 @@ class BusinessIntegrationTests(unittest.TestCase):
             # - overi ocekavany vysledek testu
             self.assertEqual(db.scalar(select(func.count()).select_from(Schedule).where(Schedule.job_id == int(result.id))), 27)
 
-    # === Method: test_limit_counts_committed_solutions ===
+    # === metoda: test_limit_counts_committed_solutions ===
     # overi, ze limit 1 ulozi prave jeden cely rozpis i se dvema procesy.
     # vstup self: testovaci instance z knihovny unittest
     def test_limit_counts_committed_solutions(self):
@@ -207,7 +207,7 @@ class BusinessIntegrationTests(unittest.TestCase):
         # - overi ocekavany vysledek testu
         self.assertEqual(result.found, 1)
 
-    # === Method: test_pause_resume_preserves_snapshot_and_stop_joins_processes ===
+    # === metoda: test_pause_resume_preserves_snapshot_and_stop_joins_processes ===
     # overi skutecne pozastaveni a obnoveni, nemenny vstup a uplne ukonceni procesu.
     # vstup self: testovaci instance z knihovny unittest
     def test_pause_resume_preserves_snapshot_and_stop_joins_processes(self):
@@ -242,7 +242,7 @@ class BusinessIntegrationTests(unittest.TestCase):
         # - overi ocekavany vysledek testu
         self.assertFalse(runtime.thread.is_alive())
 
-    # === Method: test_timeout_is_not_reported_as_unsatisfiable ===
+    # === metoda: test_timeout_is_not_reported_as_unsatisfiable ===
     # overi vylozeny duvod casoveho limitu u nedokonceneho hledani.
     # vstup self: testovaci instance z knihovny unittest
     def test_timeout_is_not_reported_as_unsatisfiable(self):
@@ -253,7 +253,7 @@ class BusinessIntegrationTests(unittest.TestCase):
         # - overi ocekavany vysledek testu
         self.assertNotIn("nesplnitelné", result.reason)
 
-    # === Method: test_worker_failure_is_reported_and_other_processes_stop ===
+    # === metoda: test_worker_failure_is_reported_and_other_processes_stop ===
     # overi skutecne ukonceni procesu, chybovy stav a uklid potomku.
     # vstup self: testovaci instance z knihovny unittest
     def test_worker_failure_is_reported_and_other_processes_stop(self):
@@ -280,7 +280,7 @@ class BusinessIntegrationTests(unittest.TestCase):
         # - overi ocekavany vysledek testu
         self.assertFalse(runtime.thread.is_alive())
 
-    # === Method: test_launch_failure_releases_reserved_runtime ===
+    # === metoda: test_launch_failure_releases_reserved_runtime ===
     # overi, ze neuspesny start vlakna nezanecha bezici ulohu ani zaznam evidence.
     # vstup self: testovaci instance z knihovny unittest
     def test_launch_failure_releases_reserved_runtime(self):
@@ -303,7 +303,7 @@ class BusinessIntegrationTests(unittest.TestCase):
             # - overi ocekavany vysledek testu
             self.assertIsNone(processes.active(job.id))
 
-    # === Method: test_limit_above_solution_count_finishes_after_exhaustion ===
+    # === metoda: test_limit_above_solution_count_finishes_after_exhaustion ===
     # overi, ze nedostatek existujicich reseni nezpusobi nekonecny beh rezimu limit.
     # vstup self: testovaci instance z knihovny unittest
     def test_limit_above_solution_count_finishes_after_exhaustion(self):
@@ -314,7 +314,7 @@ class BusinessIntegrationTests(unittest.TestCase):
         # - overi ocekavany vysledek testu
         self.assertIn("všechny možnosti", result.reason)
 
-    # === Method: test_real_http_workspace_and_employee_creation ===
+    # === metoda: test_real_http_workspace_and_employee_creation ===
     # overuje prihlaseni, skutecne zapisy sluzeb a nacteni prostoru bez nahrad sluzeb.
     # vstup self: testovaci instance z knihovny unittest
     def test_real_http_workspace_and_employee_creation(self):
@@ -334,7 +334,7 @@ class BusinessIntegrationTests(unittest.TestCase):
             db.get(User, 1).password_hash = hash_password("test-password-123")
         # - sestavi aplikaci s duveryhodnou testovaci adresou
         app = create_app(ApiConfig(cookie_secure=True, allowed_origins=("https://testserver",)))
-        # === Method: database ===
+        # === metoda: database ===
         # poskytne fastapi skutecnou oddelenou relaci postgresql tohoto testu.
         # vstupy: tovarna relaci z pripravy testu
         def database():

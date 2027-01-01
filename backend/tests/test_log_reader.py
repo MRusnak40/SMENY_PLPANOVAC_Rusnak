@@ -25,10 +25,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import log_reader
 
 
-# === Class: LogReaderTests ===
+# === trida: LogReaderTests ===
 # sdruzuje testy, ktere knihovna unittest vyhleda a spusti.
 class LogReaderTests(unittest.TestCase):
-    # === Method: setUp ===
+    # === metoda: setUp ===
     # pred kazdou testovaci metodou pripravi cerstva testovaci data.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def setUp(self):
@@ -39,7 +39,7 @@ class LogReaderTests(unittest.TestCase):
         # - nacte a overi identifikator z adresy
         self.directory = Path(self.temp.name)
 
-    # === Method: write ===
+    # === metoda: write ===
     # zapise umely log do souboru v docasne testovaci slozce.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     # vstup name: nazev souboru logu dodany testem
@@ -53,7 +53,7 @@ class LogReaderTests(unittest.TestCase):
         # - vrati pripraveny vysledek
         return path
 
-    # === Method: test_missing_directory_is_empty ===
+    # === metoda: test_missing_directory_is_empty ===
     # overovane chovani: overi prazdny vysledek pri chybejici slozce.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_missing_directory_is_empty(self):
@@ -64,7 +64,7 @@ class LogReaderTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result["files"], 0)
 
-    # === Method: test_merges_current_and_rotated_workers_in_timestamp_order ===
+    # === metoda: test_merges_current_and_rotated_workers_in_timestamp_order ===
     # overovane chovani: overi casove serazene slouceni soucasnych a starsich logu procesu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_merges_current_and_rotated_workers_in_timestamp_order(self):
@@ -91,7 +91,7 @@ class LogReaderTests(unittest.TestCase):
         # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("\nTraceback detail", result["entries"][0]["text"])
 
-    # === Method: test_unrelated_files_are_not_exposed_and_entry_limit_is_bounded ===
+    # === metoda: test_unrelated_files_are_not_exposed_and_entry_limit_is_bounded ===
     # overovane chovani: overi skryti nesouvisejicich souboru a omezeni poctu zaznamu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_unrelated_files_are_not_exposed_and_entry_limit_is_bounded(self):
@@ -119,7 +119,7 @@ class LogReaderTests(unittest.TestCase):
         # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("DO_NOT_EXPOSE", str(result))
 
-    # === Method: test_incomplete_line_waits_for_the_next_poll ===
+    # === metoda: test_incomplete_line_waits_for_the_next_poll ===
     # overovane chovani: overi odlozeni neuplneho radku do dalsiho nacteni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_incomplete_line_waits_for_the_next_poll(self):
@@ -144,7 +144,7 @@ class LogReaderTests(unittest.TestCase):
         # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Částečně hotovo", result["entries"][-1]["text"])
 
-    # === Method: test_large_file_discards_a_partial_initial_line ===
+    # === metoda: test_large_file_discards_a_partial_initial_line ===
     # overovane chovani: overi zahozeni neuplneho pocatecniho radku velkeho souboru.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_large_file_discards_a_partial_initial_line(self):
@@ -164,7 +164,7 @@ class LogReaderTests(unittest.TestCase):
         # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("Živě", result["entries"][0]["text"])
 
-    # === Method: test_rotated_file_count_and_payload_are_limited ===
+    # === metoda: test_rotated_file_count_and_payload_are_limited ===
     # overovane chovani: overi omezeni poctu starsich souboru i velikosti vystupu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_rotated_file_count_and_payload_are_limited(self):
@@ -195,7 +195,7 @@ class LogReaderTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result["entries"][0]["file"], "backend-2.log")
 
-    # === Method: test_unreadable_files_are_reported ===
+    # === metoda: test_unreadable_files_are_reported ===
     # overovane chovani: overi ohlaseni necitelnych souboru.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_unreadable_files_are_reported(self):
@@ -211,7 +211,7 @@ class LogReaderTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result["entries"], [])
 
-    # === Method: test_html_is_returned_as_literal_text_and_long_records_are_capped ===
+    # === metoda: test_html_is_returned_as_literal_text_and_long_records_are_capped ===
     # overovane chovani: overi vraceni html jako textu a omezeni delky zaznamu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_html_is_returned_as_literal_text_and_long_records_are_capped(self):

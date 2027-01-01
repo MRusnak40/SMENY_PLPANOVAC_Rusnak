@@ -78,7 +78,7 @@ from services import requests, swaps
 from fixtures import settings
 
 
-# === Class: ServiceTransactionTests ===
+# === trida: ServiceTransactionTests ===
 # sdruzuje testy, ktere knihovna unittest vyhleda a spusti.
 @unittest.skipUnless(
     # - textova hodnota zapsana primo v kodu
@@ -87,7 +87,7 @@ from fixtures import settings
     "Requires an explicit disposable TEST_DATABASE_URL and implemented services.",
 )
 class ServiceTransactionTests(unittest.TestCase):
-    # === Method: setUp ===
+    # === metoda: setUp ===
     # pred kazdou testovaci metodou pripravi cerstva testovaci data.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def setUp(self):
@@ -270,7 +270,7 @@ class ServiceTransactionTests(unittest.TestCase):
                 ]
             )
 
-    # === Method: cleanup_schema ===
+    # === metoda: cleanup_schema ===
     # odstrani pouze vytvorene testovaci schema a zavre jeho databazovy engine.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def cleanup_schema(self):
@@ -294,7 +294,7 @@ class ServiceTransactionTests(unittest.TestCase):
             # - uvolni spojeni databazoveho enginu
             self.engine.dispose()
 
-    # === Method: invoke ===
+    # === metoda: invoke ===
     # zavola sluzbu a preskoci test pouze pri jeji nehotove implementaci.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     # vstup function: metoda sluzby dodana testem
@@ -309,7 +309,7 @@ class ServiceTransactionTests(unittest.TestCase):
             # - oznaci nehotovou sluzbu jako preskoceny test
             self.skipTest(f"Business services pending: {error}")
 
-    # === Method: assignments ===
+    # === metoda: assignments ===
     # nacte aktualni prirazeni smen a overi zachovani vsech radku.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def assignments(self):
@@ -325,7 +325,7 @@ class ServiceTransactionTests(unittest.TestCase):
             # - vrati vypocitanou hodnotu
             return dict(rows)
 
-    # === Method: offer ===
+    # === metoda: offer ===
     # vytvori testovaci nabidku od zamestnance 2 zamestnancum 3 a 4.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def offer(self):
@@ -354,7 +354,7 @@ class ServiceTransactionTests(unittest.TestCase):
             # - scalar(): nacte jednu hodnotu dotazu
             return db.scalar(select(Swap.id))
 
-    # === Method: test_staff_cannot_change_requests_after_cutoff ===
+    # === metoda: test_staff_cannot_change_requests_after_cutoff ===
     # overovane chovani: overi zakaz zmen pozadavku zamestnancem po uzaverce.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staff_cannot_change_requests_after_cutoff(self):
@@ -379,7 +379,7 @@ class ServiceTransactionTests(unittest.TestCase):
                 db.scalar(select(func.count()).select_from(EmployeeRequest)), 0
             )
 
-    # === Method: test_manager_can_correct_requests_after_cutoff ===
+    # === metoda: test_manager_can_correct_requests_after_cutoff ===
     # overovane chovani: overi moznost opravy pozadavku vedoucim po uzaverce.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_can_correct_requests_after_cutoff(self):
@@ -411,7 +411,7 @@ class ServiceTransactionTests(unittest.TestCase):
             # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual((row.employee_id, row.status), (2, "recorded"))
 
-    # === Method: test_exchange_after_cutoff_is_atomic_and_cannot_be_accepted_twice ===
+    # === metoda: test_exchange_after_cutoff_is_atomic_and_cannot_be_accepted_twice ===
     # overovane chovani: overi atomicitu vymeny po uzaverce a zakaz dvojiteho prijeti.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_exchange_after_cutoff_is_atomic_and_cannot_be_accepted_twice(self):
@@ -452,7 +452,7 @@ class ServiceTransactionTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.assignments(), {1: 3, 3: 2, 5: 4})
 
-    # === Method: test_changed_availability_rejects_exchange_without_partial_assignment ===
+    # === metoda: test_changed_availability_rejects_exchange_without_partial_assignment ===
     # overovane chovani: overi odmitnuti vymeny po zmene dostupnosti bez castecneho ulozeni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_changed_availability_rejects_exchange_without_partial_assignment(self):
@@ -502,7 +502,7 @@ class ServiceTransactionTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.assignments(), before)
 
-    # === Method: test_concurrent_recipients_cannot_both_win_the_exchange ===
+    # === metoda: test_concurrent_recipients_cannot_both_win_the_exchange ===
     # overovane chovani: overi, ze dva soubezni prijemci nemohou oba ziskat vymenu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_concurrent_recipients_cannot_both_win_the_exchange(self):
@@ -511,7 +511,7 @@ class ServiceTransactionTests(unittest.TestCase):
         # - synchronizacni bod dvou vlaken
         barrier = Barrier(2)
 
-        # === Method: accept ===
+        # === metoda: accept ===
         # vycka na druhe testovaci vlakno a pokusi se prijmout stejnou vymenu.
         # vstup identifier: identifikator dodany volajicim testem
         def accept(identifier):

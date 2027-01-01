@@ -16,7 +16,16 @@ from sqlalchemy.orm import Session
 from services import data as shared
 
 
-# === Method: check_target ===
+
+
+# ****************************************************************************
+# *** povinne [p03] a vlastni [v09.03] | vlastnictvi a uzaverka ***
+# otazka: kde se zakaze zamestnanci menit pozadavky po uzaverce?
+# - kontroluje vlastnika, aktivni ucet, vybrane obdobi a datum uzaverky.
+# - vedouci ma opravneni k oprave i po uzaverce.
+# ****************************************************************************
+
+# === metoda: check_target ===
 # pred ulozenim pozadavku overi vlastnictvi a zvolene obdobi.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup data: overeny vstupni model; vytvori jej router nebo volajici
@@ -62,7 +71,7 @@ def check_target(db, data, actor):
         shared.manager(actor)
 
 
-# === Method: apply ===
+# === metoda: apply ===
 # zkopiruje overene hodnoty pozadavku do databazoveho zaznamu.
 # vstup row: ulozeny zaznam; nacte jej a preda volajici
 # vstup data: overeny vstupni model; vytvori jej router nebo volajici
@@ -79,7 +88,17 @@ def apply(row, data):
     row.colleague_id = int(data.colleague_id) if data.colleague_id else None
 
 
-# === Method: create_request ===
+
+
+# ****************************************************************************
+# *** povinne [p03] | ulozeni pozadavku ***
+# otazka: kde se ulozi dostupnost, dovolena a preference?
+# - check_target overi vlastnictvi a obdobi.
+# - apply prevede overeny druh a pole do databazoveho zaznamu.
+# - submit_requests nasledne zmeni vlastni navrhy na odeslane pozadavky.
+# ****************************************************************************
+
+# === metoda: create_request ===
 # po overeni vlastnictvi a uzaverky vytvori jeden pozadavek.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup data: overeny vstupni model; vytvori jej router nebo volajici
@@ -115,7 +134,7 @@ def create_request(db: Session, data: RequestCreate, actor: User) -> RequestResp
     return shared.request_dto(row)
 
 
-# === Method: update_request ===
+# === metoda: update_request ===
 # slouci dodana pole a pred ulozenim znovu overi cely pozadavek.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup request_id: identifikator pozadavku; pochazi z cesty v adrese
@@ -166,7 +185,7 @@ def update_request(db: Session, request_id: int, data: RequestPatch, actor: User
     return shared.request_dto(row)
 
 
-# === Method: decide_request ===
+# === metoda: decide_request ===
 # ulozi rozhodnuti vedouciho a zachova udaje o posouzeni.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup request_id: identifikator pozadavku; pochazi z cesty v adrese
@@ -191,7 +210,7 @@ def decide_request(db: Session, request_id: int, data: RequestDecision, actor: U
     db.commit()
 
 
-# === Method: submit_requests ===
+# === metoda: submit_requests ===
 # pred uzaverkou odesle vsechny platne vlastni navrhy v jedne transakci.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup actor: prihlaseny ucet; preda jej router po overeni relace

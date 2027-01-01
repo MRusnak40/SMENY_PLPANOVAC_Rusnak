@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 
-# === Class: RuleInput ===
+# === trida: RuleInput ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class RuleInput(BaseModel):
     # - nastaveni nacitani a nazvu poli pydantic
@@ -31,7 +31,7 @@ class RuleInput(BaseModel):
     )
 
 
-# === Class: DatedRule ===
+# === trida: DatedRule ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class DatedRule(RuleInput):
     # - prvni datum intervalu vcetne
@@ -45,7 +45,7 @@ class DatedRule(RuleInput):
     # - alias='to': vnejsi nazev v json nebo hlavicce
     to_date: date | None = Field(default=None, alias="to")
 
-    # === Method: valid_dates ===
+    # === metoda: valid_dates ===
     # vyzaduje obe data zaroven a overi jejich poradi.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -64,7 +64,7 @@ class DatedRule(RuleInput):
         return self
 
 
-# === Class: LimitRuleInput ===
+# === trida: LimitRuleInput ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class LimitRuleInput(DatedRule):
     # - limity za tyden nebo obdobi
@@ -138,7 +138,7 @@ class LimitRuleInput(DatedRule):
     # - zakaze denni smenu po nocni
     no_day_after_night: bool | None = None
 
-    # === Method: valid_limits ===
+    # === metoda: valid_limits ===
     # overi vzajemny soulad minim, maxim a souvisejicich limitu.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -182,7 +182,7 @@ class LimitRuleInput(DatedRule):
         return self
 
 
-# === Class: CoverageProfileInput ===
+# === trida: CoverageProfileInput ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class CoverageProfileInput(RuleInput):
     # - pracovni den nebo vikend
@@ -216,7 +216,7 @@ class CoverageProfileInput(RuleInput):
     # - le=100: nejvetsi povolena hodnota vcetne
     qualification_count: int = Field(default=0, ge=0, le=100)
 
-    # === Method: feasible_counts ===
+    # === metoda: feasible_counts ===
     # overi, ze pocty profesi a kvalifikaci neprevysuji cele obsazeni.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu
@@ -244,7 +244,7 @@ class CoverageProfileInput(RuleInput):
         return self
 
 
-# === Class: CooperationRuleInput ===
+# === trida: CooperationRuleInput ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class CooperationRuleInput(DatedRule):
     # - zakazana nebo pozadovana spoluprace
@@ -274,7 +274,7 @@ class CooperationRuleInput(DatedRule):
         default_factory=lambda: list(range(7)), min_length=1, max_length=7
     )
 
-    # === Method: distinct_values ===
+    # === metoda: distinct_values ===
     # overi jedinecnost kolegu, dny tydne a casove omezene vypnuti vazeb.
     # vstup self: instance modelu sestavena pydantic
     # - pydantic overuje souvisejici pole modelu

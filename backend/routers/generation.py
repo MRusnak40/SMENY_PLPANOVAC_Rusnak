@@ -16,7 +16,17 @@ from services import generation as service
 router = APIRouter(prefix="/generation", tags=["Generation"])
 
 
-# === Method: start_generation ===
+
+
+# ****************************************************************************
+# *** povinne [p07.01] | http vstup spusteni ***
+# otazka: odkud se zavola hlavni metoda generovani?
+# - fastapi overi vedouciho a vstupni schema.
+# - service.start_generation z services/generation.py ulozi vstupy a zalozi beh.
+# - skutecne procesy spousti processes.py -> coordinate -> launch_until.
+# ****************************************************************************
+
+# === metoda: start_generation ===
 # spusti generovani rozpisu se zvolenym obdobim a rezimem.
 # vstup data: overeny vstup od volajiciho nebo fastapi
 # vstup user: vedouci dodany zavislosti fastapi kontrolujici roli
@@ -30,7 +40,16 @@ def start_generation(data: GenerationStart, user: ManagerUser, db: DbSession):
     return service.start_generation(db, data, user)
 
 
-# === Method: control_generation ===
+
+
+# ****************************************************************************
+# *** povinne [p07.02, p07.03] | http ovladani ***
+# otazka: kde se predava pozastaveni, obnoveni a zastaveni?
+# - router preda overenou akci sluzbe generation.control_generation.
+# - sluzba ulozi stav do databaze a nastavi sdilene udalosti procesu.
+# ****************************************************************************
+
+# === metoda: control_generation ===
 # preda pozastaveni, obnoveni nebo zastaveni ridici funkci generovani.
 # vstup data: overeny vstup od volajiciho nebo fastapi
 # vstup user: vedouci dodany zavislosti fastapi kontrolujici roli

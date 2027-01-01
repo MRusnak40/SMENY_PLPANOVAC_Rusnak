@@ -16,7 +16,7 @@ from services import schedules as service
 router = APIRouter(prefix="/schedules", tags=["Schedules"])
 
 
-# === Method: publish_schedule ===
+# === metoda: publish_schedule ===
 # po potrebne validaci zverejni zvoleny rozpis.
 # vstup schedule_id: identifikator zaznamu z cesty v adrese
 # vstup user: vedouci dodany zavislosti fastapi kontrolujici roli

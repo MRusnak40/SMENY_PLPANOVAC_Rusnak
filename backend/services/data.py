@@ -46,7 +46,7 @@ REQUEST_KINDS = {
 }
 
 
-# === Method: lock_inputs ===
+# === metoda: lock_inputs ===
 # pred ctenim dat pro validaci seradi menici operace pomoci zamku.
 # vstup db: otevrena databazova relace od volajiciho
 def lock_inputs(db):
@@ -56,7 +56,7 @@ def lock_inputs(db):
         db.execute(text("SELECT pg_advisory_xact_lock(2026010101)"))
 
 
-# === Method: today ===
+# === metoda: today ===
 # vrati aktualni kalendarni datum v casovem pasmu aplikace.
 # vstupy: volajici nepredava argumenty
 def today():
@@ -64,7 +64,7 @@ def today():
     return datetime.now(ZoneInfo("Europe/Prague")).date()
 
 
-# === Method: manager ===
+# === metoda: manager ===
 # overi prihlaseny ucet dodany volajicim routerem.
 # vstup actor: prihlaseny uzivatel od volajiciho
 def manager(actor):
@@ -74,7 +74,7 @@ def manager(actor):
         raise HTTPException(403, "Tato akce je dostupná jen vedení.")
 
 
-# === Method: staff ===
+# === metoda: staff ===
 # overi prihlaseneho zamestnance dodaneho volajicim routerem.
 # vstup actor: prihlaseny uzivatel od volajiciho
 def staff(actor):
@@ -84,7 +84,7 @@ def staff(actor):
         raise HTTPException(403, "Tato akce je dostupná jen zaměstnancům.")
 
 
-# === Method: stale ===
+# === metoda: stale ===
 # oznaci aktivni vypocty jako zastarale bez zmeny ulozenych snimku vstupu.
 # vstup db: otevrena databazova relace od volajiciho
 def stale(db):
@@ -96,7 +96,7 @@ def stale(db):
     ).values(stale=True))
 
 
-# === Method: validated ===
+# === metoda: validated ===
 # prevede sloucena data sluzby na schema nebo http chybu validace.
 # vstup schema: trida vstupniho schematu; zvoli ji volajici sluzba
 # vstup values: slovnik sloucenych vstupu; sestavi jej volajici sluzba
@@ -111,7 +111,7 @@ def validated(schema, values):
         raise HTTPException(422, "Neplatná nebo rozporná vstupní data.") from None
 
 
-# === Method: qualification_id ===
+# === metoda: qualification_id ===
 # najde nebo vytvori kvalifikaci v transakci volajiciho.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup name: nazev kvalifikace; pochazi z overeneho vstupu
@@ -134,7 +134,7 @@ def qualification_id(db, name):
     return record.id
 
 
-# === Method: limit_dto ===
+# === metoda: limit_dto ===
 # prevede ulozeny radek limitu na existujici schema api.
 # vstup row: zaznam pravidla limitu nacteny volajicim
 def limit_dto(row):
@@ -146,7 +146,7 @@ def limit_dto(row):
     })
 
 
-# === Method: employees ===
+# === metoda: employees ===
 # nacte zamestnance a soukroma pole prida pouze pro vedeni.
 # vstup db: databazova relace; preda ji sluzba pracovniho prostoru nebo planovani
 # vstup private: priznak soukromych udaju pro vedeni; zvoli volajici podle role; vychozi false
@@ -275,7 +275,7 @@ def employees(db, private=False):
     return result
 
 
-# === Method: settings ===
+# === metoda: settings ===
 # nacte skutecne ulozene nastaveni; chybejici konfiguraci nenahrazuje smyslenymi daty.
 # vstup db: otevrena databazova relace od volajiciho
 def settings(db):
@@ -318,7 +318,7 @@ def settings(db):
     ])
 
 
-# === Method: request_dto ===
+# === metoda: request_dto ===
 # prevede ulozeny pozadavek na frontendovy nazev a textove identifikatory.
 # vstup row: zaznam pozadavku zamestnance nacteny volajicim
 def request_dto(row):
@@ -346,7 +346,7 @@ def request_dto(row):
     )
 
 
-# === Method: schedule_dto ===
+# === metoda: schedule_dto ===
 # sestavi odpoved rozpisu s daty a skutecnymi prirazenimi.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup row: ulozeny zaznam; nacte jej a preda volajici
@@ -378,7 +378,7 @@ def schedule_dto(db, row):
     )
 
 
-# === Method: job_dto ===
+# === metoda: job_dto ===
 # vypocita prubeh z potvrzenych pocitadel pracovnich procesu.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup row: ulozeny zaznam; nacte jej a preda volajici
@@ -417,7 +417,7 @@ def job_dto(db, row):
     )
 
 
-# === Method: swap_dto ===
+# === metoda: swap_dto ===
 # zachova dvojice prijemcu a smen; historii vedeni omezi na prijate dvojice.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup row: ulozeny zaznam; nacte jej a preda volajici
@@ -442,7 +442,7 @@ def swap_dto(db, row, private):
     )
 
 
-# === Method: check_rules ===
+# === metoda: check_rules ===
 # pred nahrazenim ulozenych pravidel odmitne rozpory casove omezenych limitu.
 # vstup rules: overene limity od volajiciho
 def check_rules(rules, global_rules=False):
@@ -474,7 +474,7 @@ def check_rules(rules, global_rules=False):
                 raise HTTPException(422, "Překrývající se limity mají rozporné hodnoty.")
 
 
-# === Method: replace_limits ===
+# === metoda: replace_limits ===
 # nahradi pravidla limitu jednoho vlastnika v transakci volajiciho.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup rules: overena pravidla; pripravi je a preda volajici
@@ -492,7 +492,7 @@ def replace_limits(db, rules, employee_id=None):
         db.add(LimitRule(employee_id=employee_id, **rule.model_dump()))
 
 
-# === Method: replace_employee_relations ===
+# === metoda: replace_employee_relations ===
 # po overeni identifikatoru kolegu nahradi vazby kvalifikaci a spoluprace.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup identifier: ciselny identifikator zamestnance; preda jej volajici

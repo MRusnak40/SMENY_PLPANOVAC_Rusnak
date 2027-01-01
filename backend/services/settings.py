@@ -16,7 +16,18 @@ from models import Settings, CoverageProfile
 from services import data as shared
 
 
-# === Method: save_settings ===
+
+
+# ****************************************************************************
+# *** povinne [p04] a vlastni [v11.02] | ulozeni nastaveni ***
+# otazka: kde se nastaveni vedeni skutecne uklada?
+# - zakladni pole se zapisi do jedineho zaznamu nastaveni.
+# - coverage profily a replace_limits ulozi pokrocila pravidla.
+# - db.commit potvrdi zmeny v postgresql; workspace je znovu nacte.
+# - shared.stale upozorni na zmeny vstupu bez prepsani beziciho snimku.
+# ****************************************************************************
+
+# === metoda: save_settings ===
 # ulozi overene obsazeni, limity a dalsi nastaveni planovani.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup data: overeny vstup od volajiciho nebo fastapi

@@ -16,7 +16,7 @@ from services import planning as service
 router = APIRouter(prefix="/planning", tags=["Planning"])
 
 
-# === Method: select_period ===
+# === metoda: select_period ===
 # zvoli planovana data a vrati informace o jejich uzaverce.
 # vstup data: overeny vstup od volajiciho nebo fastapi
 # vstup user: vedouci dodany zavislosti fastapi kontrolujici roli

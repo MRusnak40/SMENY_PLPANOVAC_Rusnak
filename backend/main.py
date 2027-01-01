@@ -55,7 +55,18 @@ from security import LoginThrottle
 from logging_config import configure_logging
 
 
-# === Method: lifespan ===
+
+
+# ****************************************************************************
+# *** povinne [p07.08, p07.14, p07.15] | zacatek a konec api ***
+# otazka: kde se uklizeji procesy pri ukonceni api?
+# - configure_logging zapne trvaly soubor logu.
+# - recover_jobs oznaci ulohy prerusene minulym restartem jako neuspesne.
+# - processes.shutdown zastavi potomky a vycka na koordinator.
+# - cela compose aplikace se ukoncuje skriptem stop.ps1; akce vedeni v ui zatim chybi.
+# ****************************************************************************
+
+# === metoda: lifespan ===
 # nastavi logovani a zaznamena spusteni i ukonceni aplikace.
 # vstup app: aplikace dodana pri startu a ukonceni fastapi
 # - ridi asynchronni spusteni a uklid
@@ -109,7 +120,17 @@ async def lifespan(app: FastAPI):
         logging.getLogger(__name__).info("Application stopped")
 
 
-# === Method: create_app ===
+
+
+# ****************************************************************************
+# *** technicka volba | vstup do backendu ***
+# otazka: kde aplikace zacina a jak pripojuje jednotlive casti?
+# - create_app vytvori fastapi, pripoji routery a bezpecnostni obsluhu.
+# - router generation predava spusteni metode services/generation.py -> start_generation.
+# - autentizace a webove rozhrani jsou vlastni pozadavky v01; aplikace musi zustat ovladatelna podle p07.13.
+# ****************************************************************************
+
+# === metoda: create_app ===
 # sestavi aplikaci fastapi vcetne cest, nastaveni a bezpecnostnich kontrol.
 # vstup config: nastaveni ze zavislosti nebo od volajiciho
 # vraci: objekt aplikace fastapi
@@ -125,7 +146,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
     # - vytvori evidenci omezujici pokusy o prihlaseni
     app.state.login_throttle = LoginThrottle()
 
-    # === Method: protect_api ===
+    # === metoda: protect_api ===
     # overi https a puvod pozadavku a prida bezpecnostni hlavicky odpovedi.
     # vstup request: http pozadavek dodany fastapi
     # vstup call_next: dalsi obsluha dodana knihovnou starlette
@@ -201,7 +222,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
         allow_headers=["Content-Type", "X-CSRF-Token"],
     )
 
-    # === Method: http_error ===
+    # === metoda: http_error ===
     # vrati http chybu bez zmeny prihlasovacich cookie.
     # vstup request: http pozadavek dodany fastapi
     # vstup error: vyjimka dodana obsluhou fastapi
@@ -222,7 +243,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
         # - vrati pripraveny vysledek
         return response
 
-    # === Method: invalid_input ===
+    # === metoda: invalid_input ===
     # vrati chyby poli bez zverejneni odeslanych hesel nebo puvodniho vstupu.
     # vstup request: http pozadavek dodany fastapi
     # vstup error: vyjimka dodana obsluhou fastapi
@@ -244,7 +265,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
             {"detail": "Neplatná vstupní data.", "errors": errors}, status_code=422
         )
 
-    # === Method: service_pending ===
+    # === metoda: service_pending ===
     # vrati http 501, pokud operace sluzby dosud neni hotova.
     # vstup request: http pozadavek dodany fastapi
     # vstup error: vyjimka dodana obsluhou fastapi
@@ -257,7 +278,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
             {"detail": f"Chybí implementace služby: {error}"}, status_code=501
         )
 
-    # === Method: conflicting_data ===
+    # === metoda: conflicting_data ===
     # vrati http 409, pokud data odmitne databazove omezeni.
     # vstup request: http pozadavek dodany fastapi
     # vstup error: vyjimka dodana obsluhou fastapi
@@ -270,7 +291,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
             {"detail": "Data jsou v konfliktu s existujícím záznamem."}, status_code=409
         )
 
-    # === Method: database_unavailable ===
+    # === metoda: database_unavailable ===
     # vrati http 503, pokud selze databazova operace.
     # vstup request: http pozadavek dodany fastapi
     # vstup error: vyjimka dodana obsluhou fastapi
@@ -285,7 +306,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
             status_code=503,
         )
 
-    # === Method: root ===
+    # === metoda: root ===
     # vrati kratkou zpravu potvrzujici dostupnost backendu.
     # vstupy: volajici nepredava zadne argumenty
     # - zaregistruje obsluhu teto http cesty

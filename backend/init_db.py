@@ -10,7 +10,16 @@ from database import Base, engine
 from sqlalchemy import create_mock_engine
 
 
-# === Method: schema_sql ===
+
+
+# ****************************************************************************
+# *** povinne [p13.17] | vytvoreni databazoveho schematu ***
+# otazka: kde je sql pro vytvoreni databaze?
+# - sqlalchemy prelozi models.py do postgresql ddl bez pripojeni k databazi.
+# - vystup v backend/schema.sql je uzavren v transakci; existujici databazi upravuje migrate_db.py -> upgrade.
+# ****************************************************************************
+
+# === metoda: schema_sql ===
 # sestavi sql pro tabulky postgresql bez otevreni databazoveho spojeni.
 # vstupy: volajici nepredava zadne argumenty
 # vraci: textova hodnota
@@ -24,7 +33,7 @@ def schema_sql() -> str:
         "BEGIN;",
     ]
 
-    # === Method: collect ===
+    # === metoda: collect ===
     # prevede prikaz vytvoreni tabulky na sql a ulozi jeho text.
     # vstup statement: sql prikaz dodany sqlalchemy
     # vstup args: dalsi pozicni argumenty od volajiciho

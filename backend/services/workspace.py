@@ -16,7 +16,18 @@ from models import User
 from services import data as shared
 
 
-# === Method: get_workspace ===
+
+
+# ****************************************************************************
+# *** vlastni [v01.04, v08.06, v11] | nacitani a viditelnost ***
+# otazka: kde se pripravi data pro prihlaseneho uzivatele?
+# - vedeni vidi konfiguraci a navrhy; personal dostane vlastni pozadavky a zverejnene rozpisy.
+# - shared.employees, settings a prevody dto sestavi odpoved.
+# - otevreny nesoulad v02.07: verejny seznam dosud vraci kvalifikace a profesni udaje i cizich zamestnancu.
+# - v pdf kontroly je tento bod castecny a nezaskrtnuty.
+# ****************************************************************************
+
+# === metoda: get_workspace ===
 # nacte skutecne zaznamy pracovniho prostoru a podle prihlaseneho uzivatele omezi viditelnost.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup actor: prihlaseny ucet; preda jej router po overeni relace

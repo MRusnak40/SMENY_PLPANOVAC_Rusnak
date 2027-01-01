@@ -15,7 +15,7 @@ from services import workspace as service
 router = APIRouter(tags=["Workspace"])
 
 
-# === Method: workspace ===
+# === metoda: workspace ===
 # sestavi odpoved pracovniho prostoru a podle role odfiltruje soukroma data.
 # vstup user: uzivatel dodany prihlasovaci zavislosti fastapi
 # vstup db: databazova relace dodana zavislosti get_db

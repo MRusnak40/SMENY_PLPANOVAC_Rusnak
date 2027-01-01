@@ -30,7 +30,19 @@ _lock = threading.Lock()
 log = logging.getLogger(__name__)
 
 
-# === Method: worker ===
+
+
+# ****************************************************************************
+# *** povinne [p05, p06.02, p06.04] | hlavni metoda pracovniho procesu ***
+# otazka: co presne bezi v kazdem samostatnem procesu?
+# - tato funkce je target pri vytvoreni skutecneho multiprocessing procesu.
+# - checkpoint kontroluje pauzu, konec a pritomnost rodice.
+# - commands.get prevezme vetev a cislo rezervace.
+# - rules.search_batch prohleda omezenou cast stromu a vrati i nedokoncenou praci.
+# - send vrati davku koordinatoru; pracovnik nema databazove spojeni.
+# ****************************************************************************
+
+# === metoda: worker ===
 # zpracovava omezene ukoly a vraci nedokoncene vetve k prerozdeleni.
 # vstup snapshot: nemenny snimek vstupu; sestavi jej planovaci sluzba
 # vstup index: poradi pracovnika od nuly; prideli je koordinator
@@ -51,7 +63,7 @@ def worker(snapshot, index, running, stopped, allowed, commands, messages):
     # - vychozi priznak procesu bez pozastaveni
     paused = False
 
-    # === Method: checkpoint ===
+    # === metoda: checkpoint ===
     # pri pozastaveni zachova rozpracovanou ulohu a resi ztratu rodicovskeho procesu.
     # vstupy: sdilene udalosti a rodic procesu z obalujici funkce
     def checkpoint():
@@ -82,7 +94,7 @@ def worker(snapshot, index, running, stopped, allowed, commands, messages):
                 # - po povoleni behu vrati rizeni hledani
                 return
 
-    # === Method: send ===
+    # === metoda: send ===
     # pri plne vystupni fronte ceka, ale stale reaguje na zruseni.
     # vstup kind: druh zpravy ready nebo batch; urci jej pracovnik
     # vstup token: cislo rezervace z prikazove fronty koordinatoru
@@ -161,10 +173,22 @@ def worker(snapshot, index, running, stopped, allowed, commands, messages):
             messages.join_thread()
 
 
-# === Class: Runtime ===
+# === trida: Runtime ===
 # vlastni omezenou skupinu procesu a metriky planovace dostupne pouze ke cteni.
 class Runtime:
-    # === Method: __init__ ===
+
+
+    # ****************************************************************************
+    # *** povinne [p06.02, p06.04, p06.05] | komunikace a synchronizace ***
+    # otazka: jak spolu procesy komunikuji?
+    # - kontext spawn vytvari nove procesy s vlastnim interpretem.
+    # - commands je samostatna fronta prikazu kazdeho pracovnika; messages je spolecna fronta odpovedi.
+    # - running, stopped a allowed jsou sdilene udalosti pro rizeni behu.
+    # - metrics_lock chrani jen metriky mezi vlakny jednoho api procesu.
+    # - praci mezi potomky prideluje koordinator pomoci cisel rezervaci.
+    # ****************************************************************************
+
+    # === metoda: __init__ ===
     # vytvori ovladani kompatibilni se spawn bez spusteni nepotrebnych procesu.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup job_id: identifikator ulozene ulohy; preda jej volajici
@@ -193,7 +217,7 @@ class Runtime:
         # - vynuluje aktivni rezervace a cekajici ukoly
         self.active_workers, self.pending_tasks = 0, 0
 
-    # === Method: usage ===
+    # === metoda: usage ===
     # poskytne odpovedi pracovniho prostoru konzistentni pocitadla planovani.
     # vstupy: pocitadla koordinatoru chranena zamkem vlakna
     def usage(self):
@@ -202,7 +226,7 @@ class Runtime:
             # - vrati aktivni rezervace, pri pauze nebo konci nulu
             return self.active_workers if self.running.is_set() and not self.stopped.is_set() else 0
 
-    # === Method: report ===
+    # === metoda: report ===
     # zverejni aktivni rezervace, ktere neznamenaji namerene vytizeni procesoru.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup active: pocet povolenych rezervaci; spocita jej koordinator
@@ -213,7 +237,7 @@ class Runtime:
             # - ulozi nove pocty rezervaci a ukolu
             self.active_workers, self.pending_tasks = active, pending
 
-    # === Method: close_queues ===
+    # === metoda: close_queues ===
     # po dokonceni nebo neuspesnem startu uvolni komunikacni fronty.
     # vstupy: komunikacni fronty vlastnene timto behem
     def close_queues(self):
@@ -229,7 +253,7 @@ class Runtime:
         self.messages.join_thread()
 
 
-# === Method: active ===
+# === metoda: active ===
 # vyhleda vypocet vlastneny timto procesem api.
 # vstup job_id: ulozeny identifikator generovani
 def active(job_id):
@@ -239,7 +263,7 @@ def active(job_id):
         return _jobs.get(job_id)
 
 
-# === Method: discard ===
+# === metoda: discard ===
 # uvolni rezervaci, jejiz koordinator se nepodarilo spustit.
 # vstup runtime: rezervovane ovladani procesu ze startu generovani
 def discard(runtime):
@@ -251,7 +275,17 @@ def discard(runtime):
     runtime.close_queues()
 
 
-# === Method: spawn ===
+
+
+# ****************************************************************************
+# *** technicka volba | vlakno ridiciho koordinatoru ***
+# otazka: kde se pouziva vlakno a proc?
+# - vlakno spousti coordinate, ktery prideluje praci a uklada vysledky.
+# - cpu hledani provadeji samostatne procesy spustene v coordinate.launch_until.
+# - zamek _lock chrani evidenci _jobs pred soubeznou zmenou ve vlaknech api.
+# ****************************************************************************
+
+# === metoda: spawn ===
 # rezervuje vlastnictvi procesu pred potvrzenim nove ulohy volajicim.
 # vstup job: ulozeny databazovy objekt vypoctu; od volajici sluzby
 # vstup snapshot: nemenny snimek vstupu; sestavi jej planovaci sluzba
@@ -286,7 +320,17 @@ def spawn(job, snapshot, url, options, start=True):
     return runtime
 
 
-# === Method: save_result ===
+
+
+# ****************************************************************************
+# *** povinne [p05.11, p06.07] | atomicke ulozeni vysledku ***
+# otazka: kde se zabrani ulozeni vice vysledku nez zadany limit?
+# - databazovy zamek ulohy chrani spolecny limit vsech procesu.
+# - rozpis, jeho smeny, prirazeni a pocitadlo pracovnika se potvrdi v jedne transakci.
+# - otisk proti duplicitam kontroluje coordinate pomoci solution_digest.
+# ****************************************************************************
+
+# === metoda: save_result ===
 # pod zamkem ulohy potvrdi cely rozpis i pocitadlo pracovniho procesu.
 # vstup sessions: tovarna samostatnych databazovych relaci; od koordinatoru
 # vstup job_id: identifikator ulozene ulohy; preda jej volajici
@@ -345,7 +389,7 @@ def save_result(sessions, job_id, index, result):
     return found + 1, True
 
 
-# === Method: solution_digest ===
+# === metoda: solution_digest ===
 # uchovava kratky otisk proti duplicitam misto celych rozpisu v pameti.
 # vstup result: uplny kandidat vraceny pracovnim procesem
 def solution_digest(result):
@@ -359,7 +403,20 @@ def solution_digest(result):
     return digest.digest()
 
 
-# === Method: coordinate ===
+
+
+# ****************************************************************************
+# *** povinne [p06, p07] | hlavni metoda planovace ***
+# otazka: kde se ridi multiprocessing, rezimy a vysledky?
+# - launch_until spousti skutecne dcerine procesy.
+# - refill deli praci pres rules.split_frame; rebalance prideluje rezervace.
+# - sync_states uklada zmeny stavu pracovniku.
+# - messages.get prijima pripravenost, davky nebo chyby; save_result ulozi cely overeny rozpis.
+# - hlavni cyklus rozlisuje unlimited, limit a timeout; pauzy nezapocitava do casu.
+# - finally zastavi, spoji a uvolni vlastnene procesy; neresitelnost hlasi jen po uplnem vycerpani.
+# ****************************************************************************
+
+# === metoda: coordinate ===
 # prerozdeluje neprekryvajici se praci a prizpusobuje aktivni rezervace cilovemu poctu reseni.
 # vstup runtime: vlastnene ovladani procesu; vytvori je start generovani
 # vstup snapshot: nemenny snimek vstupu; sestavi jej planovaci sluzba
@@ -395,7 +452,17 @@ def coordinate(runtime, snapshot, url, options):
     # - predchozi stav ulohy zatim neni znam
     last_job_state = None
 
-    # === Method: launch_until ===
+
+
+    # ****************************************************************************
+    # *** povinne [p06.02] | skutecne spusteni procesu ***
+    # otazka: kde je primo napsane vytvoreni a spusteni procesu?
+    # - `runtime.context.Process` vytvori objekt noveho procesu s target=worker.
+    # - child.start pozada system o spusteni noveho interpretu.
+    # - worker provadi hledani; koordinator si uchova child pro kontrolu a uklid.
+    # ****************************************************************************
+
+    # === metoda: launch_until ===
     # spusti pomocniky jen tehdy, kdyz prace vyuzije dalsi procesy.
     # vstup wanted: pozadovany pocet procesu do ulozeneho maxima
     def launch_until(wanted):
@@ -419,7 +486,16 @@ def coordinate(runtime, snapshot, url, options):
             # - zapise cislo pracovnika a jeho pid
             log.info("Job %s started worker %s pid=%s", runtime.job_id, index + 1, child.pid)
 
-    # === Method: refill ===
+
+
+    # ****************************************************************************
+    # *** povinne [p06.03] | rozdeleni neprekryvajici se prace ***
+    # otazka: jak vzniknou ruzne ulohy pro vice procesu?
+    # - rules.split_frame rozdeli zbyvajici interval poradi kombinaci na dve casti.
+    # - obema castem zustane stejny hotovy prefix; intervaly se neprekryvaji.
+    # ****************************************************************************
+
+    # === metoda: refill ===
     # rozdeli siroke intervaly cekajicich kombinaci pro vyuziti necinnych procesu.
     # vstup wanted: pocet ukolu potrebny pro aktualni rezervace
     def refill(wanted):
@@ -444,7 +520,18 @@ def coordinate(runtime, snapshot, url, options):
                 # - zvysi pocet neudelitelnych pokusu
                 attempts += 1
 
-    # === Method: rebalance ===
+
+
+    # ****************************************************************************
+    # *** navic | dynamicke prerozdeleni a rezervace vysledku ***
+    # otazka: jak se omezi zbytecna prace pri dobehani limitu?
+    # - cap omezuje aktualne aktivni rezervace podle chybejicich vysledku a pomocniku.
+    # - starsi rezervace si ponechaji postup; nadbytecne davky vrati rozpracovanou praci.
+    # - necinny proces dostane dalsi cekajici vetev pomoci sve commands fronty.
+    # - automaticke dynamicke pridelovani je vlastni doplneni k povinnemu rozdeleni prace p06.03.
+    # ****************************************************************************
+
+    # === metoda: rebalance ===
     # prideli procesum zbyvajici mista pro vysledky a nadbytecne rezervace pozastavi.
     # vstup cap: aktualni maximum aktivnich rezervaci; urci je koordinator
     # vstup running: pravdivostni hodnota; koordinator ji odvozuje ze stavu ulohy
@@ -498,7 +585,7 @@ def coordinate(runtime, snapshot, url, options):
         # - zverejni pocty aktivnich rezervaci a cekajicich ukolu
         runtime.report(len(keep), len(pending))
 
-    # === Method: sync_states ===
+    # === metoda: sync_states ===
     # uklada pouze zmenene stavy procesu, aby kazda davka nezatezovala databazi.
     # vstupy: aktualni rezervace a ulozeny stav ulohy
     def sync_states():
@@ -789,7 +876,18 @@ def coordinate(runtime, snapshot, url, options):
         log.info("Job %s finished status=%s reason=%s", runtime.job_id, final_status, reason)
 
 
-# === Method: shutdown ===
+
+
+# ****************************************************************************
+# *** povinne [p07.08] | uklid vlastnenych procesu ***
+# otazka: kde se zastavi procesy a vlakno koordinatoru?
+# - lifespan z main.py vola tuto metodu pri ukonceni backendu.
+# - stopped.set a running.set probudi pracovniky; thread.join ceka na uklid v coordinate.
+# - stop.ps1 ukonci take frontend a databazovy kontejner.
+# - akce pro ukonceni cele aplikace dostupna vedeni v ui zatim neni implementovana.
+# ****************************************************************************
+
+# === metoda: shutdown ===
 # pri ukonceni aplikace zastavi vlastnene procesy a vycka na uklid koordinatoru.
 # vstupy: evidence tohoto procesu api
 def shutdown():

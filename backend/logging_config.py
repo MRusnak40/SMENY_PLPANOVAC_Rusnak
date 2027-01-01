@@ -10,7 +10,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 
-# === Method: log_directory ===
+# === metoda: log_directory ===
 # urci slozku logu z argumentu, promenne prostredi nebo vychozi hodnoty.
 # vstup directory: cesta ke slozce od volajiciho
 # vraci: objekt cesty v souborovem systemu
@@ -20,7 +20,17 @@ def log_directory(directory: str | None = None) -> Path:
     return Path(directory or os.getenv("LOG_DIR", "logs")).resolve()
 
 
-# === Method: configure_logging ===
+
+
+# ****************************************************************************
+# *** povinne [p07.14] | trvale logovani ***
+# otazka: kde se zaznamena cinnost procesu i vlaken?
+# - kazdy proces dostane vlastni stridany soubor logu.
+# - format obsahuje cas, proces, pid a nazev vlakna; compose uklada logy do trvaleho svazku.
+# - read_log_tail z log_reader.py je omezeny cteci vstup pro prohlizec logu.
+# ****************************************************************************
+
+# === metoda: configure_logging ===
 # nastavi stridane soubory logu pro aktualni proces.
 # vstup directory: cesta ke slozce od volajiciho
 # vraci: zadna navratova hodnota

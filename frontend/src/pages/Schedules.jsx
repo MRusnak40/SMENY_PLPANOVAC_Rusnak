@@ -19,6 +19,14 @@ import { dateLabel, monthLabel, shiftLabel, shiftTime } from '../lib/dates'
 import { isDemo } from '../services/api'
 import { scheduleMonths, schedulesForMonth, todayInPrague } from '../lib/planning'
 
+
+
+// ****************************************************************************
+// *** povinne [p08.01] | nalezene a zverejnene rozpisy ***
+// - pracovni prostor nacita backend/services/workspace.py -> get_workspace.
+// - pro personal server vybere jen zverejnene rozpisy.
+// ****************************************************************************
+
 export function SchedulesPage({
   data,
   user,
@@ -318,6 +326,14 @@ export function DayPage({
     </>
   )
 }
+
+
+// ****************************************************************************
+// *** vlastni [v09.05 az v09.09] | rucni prirazeni ***
+// - updateShift smeruje do backend/services/shifts.py -> update_shift.
+// - planning.validate_schedule musi overit cely upraveny rozpis pred ulozenim.
+// ****************************************************************************
+
 function ShiftEditor({ shift, data, perform, busy, onClose }) {
   const [ids, setIds] = useState(shift.employeeIds)
   async function submit(event) {

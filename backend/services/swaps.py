@@ -16,7 +16,17 @@ from schemas import SwapCreate, SwapRespond
 from services import data as shared, planning
 
 
-# === Method: create_swap ===
+
+
+# ****************************************************************************
+# *** povinna originalni funkce [p10.01] | vlastni vymeny [v10] ***
+# otazka: kde je funkce pridana nad zakladni zadani?
+# - vymena smen plni pozadavek alespon jedne uzitecne originalni funkce.
+# - planning.check_exchange overi kazdou dvojici prijemce a cilove smeny.
+# - vsechny kandidaty ulozi ve stejnem poradi; originalitu proti spoluzakum musi potvrdit vyucujici.
+# ****************************************************************************
+
+# === metoda: create_swap ===
 # overi kazdou vybranou dvojici a ulozi celou nabidku zaroven.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup data: overeny vstupni model; vytvori jej router nebo volajici
@@ -53,7 +63,17 @@ def create_swap(db: Session, data: SwapCreate, actor: User) -> None:
     db.commit()
 
 
-# === Method: respond_swap ===
+
+
+# ****************************************************************************
+# *** vlastni [v10.10 az v10.15] | prijeti v jedne transakci ***
+# otazka: kde se zabrani dvojimu prijeti a castecne vymene?
+# - advisory zamek a with_for_update seradi soubezne odpovedi.
+# - planning.check_exchange znovu overi aktualni pravidla obou zamestnancu.
+# - obe prirazeni, stav nabidky a stavy kandidatu ulozi jediny db.commit.
+# ****************************************************************************
+
+# === metoda: respond_swap ===
 # prijme vymenu nejvyse jednou a ulozi obe zmenena prirazeni v jedne transakci.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup swap_id: identifikator nabidky vymeny; z adresy nebo volajiciho

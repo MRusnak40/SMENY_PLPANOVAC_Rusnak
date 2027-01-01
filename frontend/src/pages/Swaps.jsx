@@ -198,6 +198,14 @@ export function SwapsPage({ data, user, navigate, perform, busy, notify }) {
   )
 }
 
+
+
+// ****************************************************************************
+// *** povinna originalni funkce [p10.01] | vlastni vymeny [v10] ***
+// - nalezeni kandidatu resi backend/services/shifts.py -> find_swap_candidates.
+// - odeslani vola swaps.create_swap; prijeti vola swaps.respond_swap se spolecnou transakci.
+// ****************************************************************************
+
 export function SwapCreatePage({ shift, candidates, navigate, perform, busy }) {
   const [selected, setSelected] = useState([])
   async function submit(event) {

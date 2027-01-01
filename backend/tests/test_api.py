@@ -104,10 +104,10 @@ from fixtures import (
 )
 
 
-# === Class: ApiTests ===
+# === trida: ApiTests ===
 # sdruzuje testy, ktere knihovna unittest vyhleda a spusti.
 class ApiTests(unittest.TestCase):
-    # === Method: setUpClass ===
+    # === metoda: setUpClass ===
     # pred testy tridy jednou vytvori spolecny testovaci otisk hesla.
     # vstup cls: aktualni trida dodana pythonem
     # - python doda tridu cls misto instance self
@@ -118,7 +118,7 @@ class ApiTests(unittest.TestCase):
         # - vystup knihovny hesel pro ulozeni
         cls.password_hash = hash_password(cls.password)
 
-    # === Method: setUp ===
+    # === metoda: setUp ===
     # pred kazdou testovaci metodou pripravi cerstva testovaci data.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def setUp(self):
@@ -129,7 +129,7 @@ class ApiTests(unittest.TestCase):
             "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
         )
 
-        # === Method: sqlite_functions ===
+        # === metoda: sqlite_functions ===
         # prida sql funkce a kontroly cizich klicu potrebne pro testy sqlite.
         # vstup connection: otevrene pripojeni dodane sqlalchemy
         # vstup record: zaznam pripojeni dodany sqlalchemy
@@ -217,7 +217,7 @@ class ApiTests(unittest.TestCase):
         # - nastavena aplikace fastapi
         self.app = create_app(self.config)
 
-        # === Method: test_db ===
+        # === metoda: test_db ===
         # misto skutecne zavislosti poskytne oddelenou testovaci databazovou relaci.
         # vstupy: volajici nepredava zadne argumenty
         def test_db():
@@ -238,7 +238,7 @@ class ApiTests(unittest.TestCase):
             headers={"Origin": "https://testserver"},
         )
 
-    # === Method: tearDown ===
+    # === metoda: tearDown ===
     # po kazde testovaci metode uzavre jeji prostredky.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def tearDown(self):
@@ -247,7 +247,7 @@ class ApiTests(unittest.TestCase):
         # - uvolni spojeni databazoveho enginu
         self.engine.dispose()
 
-    # === Method: login ===
+    # === metoda: login ===
     # prihlasi se vybranym testovacim klientem a overi odpoved.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     # vstup client: volitelny klient od volajiciho testu
@@ -265,7 +265,7 @@ class ApiTests(unittest.TestCase):
         # - vrati pripraveny vysledek
         return response
 
-    # === Method: csrf ===
+    # === metoda: csrf ===
     # sestavi csrf hlavicku z cookie vybraneho testovaciho klienta.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     # vstup client: volitelny klient od volajiciho testu
@@ -275,7 +275,7 @@ class ApiTests(unittest.TestCase):
         # - vrati odpoved jako slovnik
         return {"X-CSRF-Token": client.cookies.get(self.config.csrf_cookie)}
 
-    # === Method: test_account_picker_is_disabled_by_default ===
+    # === metoda: test_account_picker_is_disabled_by_default ===
     # overovane chovani: overi, ze vyber vyvojoveho uctu je vychozim nastavenim vypnut.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_account_picker_is_disabled_by_default(self):
@@ -286,7 +286,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.json(), {"enabled": False, "accounts": []})
 
-    # === Method: test_https_test_picker_can_be_explicitly_enabled ===
+    # === metoda: test_https_test_picker_can_be_explicitly_enabled ===
     # overovane chovani: overi vylozene povoleni vyberu uctu pres https.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_https_test_picker_can_be_explicitly_enabled(self):
@@ -301,7 +301,7 @@ class ApiTests(unittest.TestCase):
         # - vyzaduje pravdivou podminku
         self.assertTrue(config.cookie_secure)
 
-    # === Method: picker_client ===
+    # === metoda: picker_client ===
     # sestavi mistniho http klienta se zapnutym vyberem vyvojoveho uctu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def picker_client(self):
@@ -330,7 +330,7 @@ class ApiTests(unittest.TestCase):
             app, base_url="http://localhost", headers={"Origin": "http://localhost"}
         )
 
-    # === Method: test_local_account_picker_returns_metadata_without_authenticating ===
+    # === metoda: test_local_account_picker_returns_metadata_without_authenticating ===
     # overovane chovani: overi, ze mistni vyber uctu vraci metadata bez prihlaseni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_local_account_picker_returns_metadata_without_authenticating(self):
@@ -425,7 +425,7 @@ class ApiTests(unittest.TestCase):
             # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(client.get("/api/auth/me").status_code, 401)
 
-    # === Method: test_test_password_can_be_saved_without_creating_a_session ===
+    # === metoda: test_test_password_can_be_saved_without_creating_a_session ===
     # overovane chovani: overi ulozeni vyvojoveho hesla bez zalozeni relace.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_test_password_can_be_saved_without_creating_a_session(self):
@@ -461,7 +461,7 @@ class ApiTests(unittest.TestCase):
                     db.scalar(select(func.count()).select_from(test_credentials)), 1
                 )
 
-    # === Method: test_test_password_rejects_incorrect_passwords_and_untrusted_origins ===
+    # === metoda: test_test_password_rejects_incorrect_passwords_and_untrusted_origins ===
     # overovane chovani: overi odmitnuti chybneho vyvojoveho hesla a neduveryhodneho puvodu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_test_password_rejects_incorrect_passwords_and_untrusted_origins(self):
@@ -495,7 +495,7 @@ class ApiTests(unittest.TestCase):
                     db.scalar(select(func.count()).select_from(test_credentials)), 0
                 )
 
-    # === Method: test_test_mode_login_captures_password_but_normal_login_does_not ===
+    # === metoda: test_test_mode_login_captures_password_but_normal_login_does_not ===
     # overovane chovani: overi, ze vyvojove prihlaseni zachyti heslo, ale bezne prihlaseni ne.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_test_mode_login_captures_password_but_normal_login_does_not(self):
@@ -537,7 +537,7 @@ class ApiTests(unittest.TestCase):
             404,
         )
 
-    # === Method: test_changed_password_stops_offering_an_outdated_test_copy ===
+    # === metoda: test_changed_password_stops_offering_an_outdated_test_copy ===
     # overovane chovani: overi, ze po zmene hesla neni nabizena jeho stara kopie.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_changed_password_stops_offering_an_outdated_test_copy(self):
@@ -560,7 +560,7 @@ class ApiTests(unittest.TestCase):
                 client.get("/api/auth/accounts").json()["accounts"][0]["password"]
             )
 
-    # === Method: test_purging_test_passwords_preserves_normal_accounts_and_login ===
+    # === metoda: test_purging_test_passwords_preserves_normal_accounts_and_login ===
     # overovane chovani: overi, ze smazani vyvojovych hesel zachova bezne ucty a prihlaseni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_purging_test_passwords_preserves_normal_accounts_and_login(self):
@@ -596,7 +596,7 @@ class ApiTests(unittest.TestCase):
             # - scalar(): nacte jednu hodnotu dotazu
             self.assertEqual(db.scalar(select(func.count()).select_from(User)), 2)
 
-    # === Method: test_all_contract_routes_are_registered ===
+    # === metoda: test_all_contract_routes_are_registered ===
     # overovane chovani: overi registraci vsech cest rozhrani.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_all_contract_routes_are_registered(self):
@@ -658,7 +658,7 @@ class ApiTests(unittest.TestCase):
         # - vyzaduje pravdivou podminku
         self.assertTrue(expected <= actual)
 
-    # === Method: test_anonymous_requests_require_authentication ===
+    # === metoda: test_anonymous_requests_require_authentication ===
     # overovane chovani: overi, ze anonymni pozadavky vyzaduji prihlaseni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_anonymous_requests_require_authentication(self):
@@ -667,7 +667,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
-    # === Method: test_logs_shell_is_available_without_exposing_log_data ===
+    # === metoda: test_logs_shell_is_available_without_exposing_log_data ===
     # overovane chovani: overi dostupnost stranky logu bez zverejneni dat logu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_logs_shell_is_available_without_exposing_log_data(self):
@@ -697,7 +697,7 @@ class ApiTests(unittest.TestCase):
             # - vyzaduje ocekavanou polozku nebo text
             self.assertIn(mime, response.headers["content-type"])
 
-    # === Method: test_log_data_requires_management_and_honors_session_expiry ===
+    # === metoda: test_log_data_requires_management_and_honors_session_expiry ===
     # overovane chovani: overi, ze data logu vyzaduji vedeni a respektuji platnost relace.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_log_data_requires_management_and_honors_session_expiry(self):
@@ -743,7 +743,7 @@ class ApiTests(unittest.TestCase):
             # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(self.client.get("/api/logs").status_code, 401)
 
-    # === Method: test_log_limit_and_https_are_enforced ===
+    # === metoda: test_log_limit_and_https_are_enforced ===
     # overovane chovani: overi vynuceni limitu logu a https.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_log_limit_and_https_are_enforced(self):
@@ -762,7 +762,7 @@ class ApiTests(unittest.TestCase):
             # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(plain.get("/logs").status_code, 400)
 
-    # === Method: test_log_directory_errors_do_not_expose_internal_paths ===
+    # === metoda: test_log_directory_errors_do_not_expose_internal_paths ===
     # overovane chovani: overi, ze chyby slozky logu neprozradi interni cesty.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_log_directory_errors_do_not_expose_internal_paths(self):
@@ -780,7 +780,7 @@ class ApiTests(unittest.TestCase):
         # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("private/path", response.text)
 
-    # === Method: test_staff_is_denied_every_management_write ===
+    # === metoda: test_staff_is_denied_every_management_write ===
     # overovane chovani: overi odmitnuti zamestnance pri vsech zapisech pro vedeni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staff_is_denied_every_management_write(self):
@@ -846,7 +846,7 @@ class ApiTests(unittest.TestCase):
                 # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(result.status_code, 403, result.text)
 
-    # === Method: test_manager_cannot_execute_staff_swap_actions ===
+    # === metoda: test_manager_cannot_execute_staff_swap_actions ===
     # overovane chovani: overi, ze vedouci nesmi provadet zamestnanecke akce vymeny.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_cannot_execute_staff_swap_actions(self):
@@ -890,7 +890,7 @@ class ApiTests(unittest.TestCase):
                     403,
                 )
 
-    # === Method: test_manager_employee_write_delegates_and_filters_response ===
+    # === metoda: test_manager_employee_write_delegates_and_filters_response ===
     # overovane chovani: overi predani zapisu zamestnance sluzbe a filtrovani odpovedi.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_employee_write_delegates_and_filters_response(self):
@@ -938,7 +938,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(operation.call_args.args[2].id, 1)
 
-    # === Method: test_employee_patch_keeps_new_rules_and_omitted_fields ===
+    # === metoda: test_employee_patch_keeps_new_rules_and_omitted_fields ===
     # overovane chovani: overi zachovani novych pravidel a vynechanych poli pri uprave zamestnance.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_employee_patch_keeps_new_rules_and_omitted_fields(self):
@@ -968,7 +968,7 @@ class ApiTests(unittest.TestCase):
         # - odmitne neocekavanou polozku nebo text
         self.assertNotIn("password", change.model_fields_set)
 
-    # === Method: test_settings_and_period_selection_delegate_validated_configuration ===
+    # === metoda: test_settings_and_period_selection_delegate_validated_configuration ===
     # overovane chovani: overi predani overene konfigurace nastaveni a vyberu obdobi.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_settings_and_period_selection_delegate_validated_configuration(self):
@@ -1024,7 +1024,7 @@ class ApiTests(unittest.TestCase):
             select_period.call_args.args[1].to_date.isoformat(), "2027-03-02"
         )
 
-    # === Method: test_generation_modes_reach_service_without_unused_values ===
+    # === metoda: test_generation_modes_reach_service_without_unused_values ===
     # overovane chovani: overi predani rezimu generovani sluzbe bez nepouzitych hodnot.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_generation_modes_reach_service_without_unused_values(self):
@@ -1094,7 +1094,7 @@ class ApiTests(unittest.TestCase):
                 # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(start.call_args.args[1].processes, 2)
 
-    # === Method: test_all_run_controls_delegate_without_implicit_restart ===
+    # === metoda: test_all_run_controls_delegate_without_implicit_restart ===
     # overovane chovani: overi predani vsech povelu bez nevyzadaneho restartu vypoctu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_all_run_controls_delegate_without_implicit_restart(self):
@@ -1123,7 +1123,7 @@ class ApiTests(unittest.TestCase):
                 # - porovna skutecnou a ocekavanou hodnotu
                 self.assertEqual(control.call_args.args[1].action, action)
 
-    # === Method: test_manager_workspace_exposes_only_completed_swaps ===
+    # === metoda: test_manager_workspace_exposes_only_completed_swaps ===
     # overovane chovani: overi, ze pracovni prostor vedouciho zobrazuje jen uzavrene vymeny.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_manager_workspace_exposes_only_completed_swaps(self):
@@ -1163,7 +1163,7 @@ class ApiTests(unittest.TestCase):
         # - zkraceny cyklus: vytvori kolekci zkracenym cyklem
         self.assertEqual([s["status"] for s in response.json()["swaps"]], ["accepted"])
 
-    # === Method: test_private_advanced_rules_never_reach_staff ===
+    # === metoda: test_private_advanced_rules_never_reach_staff ===
     # overovane chovani: overi, ze soukroma pokrocila pravidla nikdy nedostane zamestnanec.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_private_advanced_rules_never_reach_staff(self):
@@ -1197,7 +1197,7 @@ class ApiTests(unittest.TestCase):
         # - vyzaduje chybejici ulozenou hodnotu
         self.assertIsNone(response.json()["settings"])
 
-    # === Method: test_login_stores_only_digests_and_secure_cookies ===
+    # === metoda: test_login_stores_only_digests_and_secure_cookies ===
     # overovane chovani: overi ukladani jen otisku a bezpecnych cookie pri prihlaseni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_login_stores_only_digests_and_secure_cookies(self):
@@ -1252,7 +1252,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(response.headers["cache-control"], "no-store")
 
-    # === Method: test_invalid_credentials_do_not_create_sessions ===
+    # === metoda: test_invalid_credentials_do_not_create_sessions ===
     # overovane chovani: overi, ze neplatne prihlasovaci udaje nevytvori relaci.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_invalid_credentials_do_not_create_sessions(self):
@@ -1275,7 +1275,7 @@ class ApiTests(unittest.TestCase):
                 db.scalar(select(func.count()).select_from(AuthSession)), 0
             )
 
-    # === Method: test_bad_relogin_keeps_the_existing_valid_session ===
+    # === metoda: test_bad_relogin_keeps_the_existing_valid_session ===
     # overovane chovani: overi zachovani platne relace po neuspesnem novem prihlaseni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_bad_relogin_keeps_the_existing_valid_session(self):
@@ -1293,7 +1293,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
-    # === Method: test_csrf_origin_and_token_are_required ===
+    # === metoda: test_csrf_origin_and_token_are_required ===
     # overovane chovani: overi povinny puvod pozadavku a csrf token.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_csrf_origin_and_token_are_required(self):
@@ -1345,7 +1345,7 @@ class ApiTests(unittest.TestCase):
             self.client.post("/api/auth/logout", headers=self.csrf()).status_code, 204
         )
 
-    # === Method: test_logout_revokes_replayed_cookie ===
+    # === metoda: test_logout_revokes_replayed_cookie ===
     # overovane chovani: overi, ze odhlaseni zneplatni znovu pouzitou cookie.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_logout_revokes_replayed_cookie(self):
@@ -1379,7 +1379,7 @@ class ApiTests(unittest.TestCase):
                 db.scalar(select(func.count()).select_from(AuthSession)), 0
             )
 
-    # === Method: test_login_rotates_existing_session ===
+    # === metoda: test_login_rotates_existing_session ===
     # overovane chovani: overi nahrazeni existujici relace novym prihlasenim.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_login_rotates_existing_session(self):
@@ -1407,7 +1407,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
-    # === Method: test_expired_session_is_rejected ===
+    # === metoda: test_expired_session_is_rejected ===
     # overovane chovani: overi odmitnuti vyprsele relace.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_expired_session_is_rejected(self):
@@ -1425,7 +1425,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
-    # === Method: expire_access ===
+    # === metoda: expire_access ===
     # upravi ulozene casy tak, aby platnost soucasneho pristupoveho tokenu vyprsela.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def expire_access(self):
@@ -1440,7 +1440,7 @@ class ApiTests(unittest.TestCase):
             # - pevny konec platnosti relace
             record.expires_at = datetime.now(UTC) - timedelta(minutes=5)
 
-    # === Method: test_refresh_cookie_scope_and_digest_storage ===
+    # === metoda: test_refresh_cookie_scope_and_digest_storage ===
     # overovane chovani: overi rozsah obnovovaci cookie a ukladani otisku.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_refresh_cookie_scope_and_digest_storage(self):
@@ -1500,7 +1500,7 @@ class ApiTests(unittest.TestCase):
                 (record.expires_at - record.created_at).total_seconds(), 604800, delta=1
             )
 
-    # === Method: test_refresh_rotates_pair_without_extending_absolute_expiry ===
+    # === metoda: test_refresh_rotates_pair_without_extending_absolute_expiry ===
     # overovane chovani: overi obnoveni dvojice tokenu bez prodlouzeni pevne platnosti prihlaseni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_refresh_rotates_pair_without_extending_absolute_expiry(self):
@@ -1579,7 +1579,7 @@ class ApiTests(unittest.TestCase):
             self.client.post("/api/auth/refresh", headers=self.csrf()).status_code, 200
         )
 
-    # === Method: test_replayed_refresh_revokes_entire_family_only ===
+    # === metoda: test_replayed_refresh_revokes_entire_family_only ===
     # overovane chovani: overi, ze opakovane obnoveni zrusi jen celou prislusnou rodinu tokenu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_replayed_refresh_revokes_entire_family_only(self):
@@ -1634,7 +1634,7 @@ class ApiTests(unittest.TestCase):
             # - porovna skutecnou a ocekavanou hodnotu
             self.assertEqual(other.get("/api/auth/me").status_code, 200)
 
-    # === Method: test_refresh_requires_valid_csrf_and_origin ===
+    # === metoda: test_refresh_requires_valid_csrf_and_origin ===
     # overovane chovani: overi povinny platny csrf token a puvod pri obnoveni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_refresh_requires_valid_csrf_and_origin(self):
@@ -1664,7 +1664,7 @@ class ApiTests(unittest.TestCase):
             self.client.post("/api/auth/refresh", headers=self.csrf()).status_code, 200
         )
 
-    # === Method: test_refresh_expiry_revokes_access_too ===
+    # === metoda: test_refresh_expiry_revokes_access_too ===
     # overovane chovani: overi, ze vyprseni obnovovaciho tokenu zrusi i pristup.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_refresh_expiry_revokes_access_too(self):
@@ -1699,7 +1699,7 @@ class ApiTests(unittest.TestCase):
                 db.scalar(select(func.count()).select_from(RefreshToken)), 0
             )
 
-    # === Method: test_logout_works_after_access_expiry_and_is_idempotent ===
+    # === metoda: test_logout_works_after_access_expiry_and_is_idempotent ===
     # overovane chovani: overi opakovatelnost odhlaseni a jeho funkci po vyprseni pristupu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_logout_works_after_access_expiry_and_is_idempotent(self):
@@ -1731,7 +1731,7 @@ class ApiTests(unittest.TestCase):
                 db.scalar(select(func.count()).select_from(RefreshToken)), 0
             )
 
-    # === Method: test_access_and_refresh_tokens_are_not_interchangeable ===
+    # === metoda: test_access_and_refresh_tokens_are_not_interchangeable ===
     # overovane chovani: overi nezamenitelnost pristupoveho a obnovovaciho tokenu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_access_and_refresh_tokens_are_not_interchangeable(self):
@@ -1776,7 +1776,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
-    # === Method: test_credential_changes_revoke_refresh_history ===
+    # === metoda: test_credential_changes_revoke_refresh_history ===
     # overovane chovani: overi zruseni historie obnovovani po zmene prihlasovacich udaju.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_credential_changes_revoke_refresh_history(self):
@@ -1838,7 +1838,7 @@ class ApiTests(unittest.TestCase):
                         db.scalar(select(func.count()).select_from(RefreshToken)), 0
                     )
 
-    # === Method: test_credential_change_revokes_session ===
+    # === metoda: test_credential_change_revokes_session ===
     # overovane chovani: overi zruseni relace po zmene prihlasovacich udaju.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_credential_change_revokes_session(self):
@@ -1851,7 +1851,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
-    # === Method: test_inactive_account_is_rejected ===
+    # === metoda: test_inactive_account_is_rejected ===
     # overovane chovani: overi odmitnuti neaktivniho uctu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_inactive_account_is_rejected(self):
@@ -1864,7 +1864,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
-    # === Method: test_reactivation_does_not_restore_old_sessions ===
+    # === metoda: test_reactivation_does_not_restore_old_sessions ===
     # overovane chovani: overi, ze opetovna aktivace neobnovi stare relace.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_reactivation_does_not_restore_old_sessions(self):
@@ -1881,7 +1881,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
 
-    # === Method: test_csrf_token_is_bound_to_its_session ===
+    # === metoda: test_csrf_token_is_bound_to_its_session ===
     # overovane chovani: overi vazbu csrf tokenu na jeho relaci.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_csrf_token_is_bound_to_its_session(self):
@@ -1912,7 +1912,7 @@ class ApiTests(unittest.TestCase):
                 204,
             )
 
-    # === Method: test_staff_cannot_use_management_endpoints ===
+    # === metoda: test_staff_cannot_use_management_endpoints ===
     # overovane chovani: overi, ze zamestnanec nema pristup k cestam pro vedeni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staff_cannot_use_management_endpoints(self):
@@ -1928,7 +1928,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.status_code, 403)
 
-    # === Method: test_unimplemented_services_report_501 ===
+    # === metoda: test_unimplemented_services_report_501 ===
     # overovane chovani: overi odpoved 501 pri neimplementovane sluzbe.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_unimplemented_services_report_501(self):
@@ -1944,7 +1944,7 @@ class ApiTests(unittest.TestCase):
         # - vyzaduje ocekavanou polozku nebo text
         self.assertIn("services.workspace.get_workspace", result.json()["detail"])
 
-    # === Method: test_staff_cannot_spoof_request_owner_or_approval ===
+    # === metoda: test_staff_cannot_spoof_request_owner_or_approval ===
     # overovane chovani: overi, ze zamestnanec nemuze podvrhnout vlastnika nebo schvaleni pozadavku.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staff_cannot_spoof_request_owner_or_approval(self):
@@ -1979,7 +1979,7 @@ class ApiTests(unittest.TestCase):
         # - identifikator uctu zamestnance
         body["employeeId"] = "2"
 
-        # === Method: service_result ===
+        # === metoda: service_result ===
         # overi data pozadavku dodana routerem a vrati umele vysledky sluzby.
         # vstup db: otevrena databazova relace od volajiciho
         # vstup data: overeny vstup od volajiciho nebo fastapi
@@ -2007,7 +2007,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(result.json()["status"], "draft")
 
-    # === Method: test_staff_workspace_removes_private_fields_and_foreign_records ===
+    # === metoda: test_staff_workspace_removes_private_fields_and_foreign_records ===
     # overovane chovani: overi odstraneni soukromych poli a cizich zaznamu z prostoru zamestnance.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_staff_workspace_removes_private_fields_and_foreign_records(self):
@@ -2105,7 +2105,7 @@ class ApiTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(body["schedules"], [])
 
-    # === Method: test_validation_does_not_echo_password ===
+    # === metoda: test_validation_does_not_echo_password ===
     # overovane chovani: overi, ze validacni chyba nevraci heslo.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_validation_does_not_echo_password(self):
@@ -2119,7 +2119,7 @@ class ApiTests(unittest.TestCase):
         # - odmitne neocekavanou polozku nebo text
         self.assertNotIn(self.password, result.text)
 
-    # === Method: test_referrer_fallback_rejects_malformed_headers ===
+    # === metoda: test_referrer_fallback_rejects_malformed_headers ===
     # overovane chovani: overi odmitnuti chybne hlavicky pri zaloznim urceni puvodu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_referrer_fallback_rejects_malformed_headers(self):
@@ -2160,7 +2160,7 @@ class ApiTests(unittest.TestCase):
             200,
         )
 
-    # === Method: test_employee_creation_rejects_role_escalation_and_short_passwords ===
+    # === metoda: test_employee_creation_rejects_role_escalation_and_short_passwords ===
     # overovane chovani: overi, ze vytvoreni zamestnance odmitne zvyseni opravneni a kratke heslo.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_employee_creation_rejects_role_escalation_and_short_passwords(self):
@@ -2218,7 +2218,7 @@ class ApiTests(unittest.TestCase):
         # - overi prave jedno zavolani nahrady sluzby
         operation.assert_called_once()
 
-    # === Method: test_login_throttle ===
+    # === metoda: test_login_throttle ===
     # overovane chovani: overi omezeni cetnosti prihlasovani.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_login_throttle(self):
@@ -2251,7 +2251,7 @@ class ApiTests(unittest.TestCase):
             429,
         )
 
-    # === Method: test_secure_configuration_and_payload_normalization ===
+    # === metoda: test_secure_configuration_and_payload_normalization ===
     # overovane chovani: overi bezpecne nastaveni a sjednoceni vstupnich dat.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_secure_configuration_and_payload_normalization(self):

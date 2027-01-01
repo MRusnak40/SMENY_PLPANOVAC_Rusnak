@@ -14,7 +14,7 @@ from models import User
 from security import hash_password
 
 
-# === Method: main ===
+# === metoda: main ===
 # nacte vstup z terminalu, overi jej a vytvori ucet vedouciho.
 # vstupy: volajici nepredava zadne argumenty
 def main():

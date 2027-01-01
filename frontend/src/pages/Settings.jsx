@@ -13,6 +13,14 @@ import {
   Select,
 } from '../components/ui'
 
+
+
+// ****************************************************************************
+// *** povinne [p04] | formular pravidel ***
+// - saveSettings preda overena pole backend/services/settings.py -> save_settings.
+// - po uspechu se nacte ulozena konfigurace; nove rozepsane zmeny se zachovaji.
+// ****************************************************************************
+
 export function SettingsPage({ data, navigate, perform, busy }) {
   const [form, setForm] = useState(data.settings || defaultSettings)
   const unsaved =

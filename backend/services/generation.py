@@ -18,7 +18,16 @@ from schemas import PlanningInput, GenerationStart, GenerationControl, JobRespon
 from services import data as shared, planning, processes
 
 
-# === Method: recover_jobs ===
+
+
+# ****************************************************************************
+# *** povinne [p07.15] | preruseny beh po restartu ***
+# otazka: co se stane s vypoctem po restartu api?
+# - processes.active zjisti, zda tento proces api vlastni bezici ulohu.
+# - bez vlastnika se uloha oznaci jako failed; ztracena pamet procesu se neobnovuje.
+# ****************************************************************************
+
+# === metoda: recover_jobs ===
 # oznaci vypocty prerusene restartem api jako neuspesne, nikoli dokoncene.
 # vstup db: samostatna startovni relace nebo relace routeru
 def recover_jobs(db):
@@ -42,7 +51,20 @@ def recover_jobs(db):
     db.flush()
 
 
-# === Method: start_generation ===
+
+
+# ****************************************************************************
+# *** povinne [p05.01, p06, p07.01] | hlavni vstup vypoctu ***
+# otazka: kde zacina skutecne generovani rozpisu?
+# - planning.snapshot nacte nemenne vstupy z databaze.
+# - rules.py -> __init__ overi snimek; resources.process_budget vybere maximum procesu.
+# - processes.spawn rezervuje ovladani a pripravi vlakno koordinatoru.
+# - po potvrzeni databaze spusti runtime.thread.start() metodu processes.coordinate.
+# - coordinate -> launch_until -> worker -> rules.search_batch je cesta ke skutecnemu cpu hledani.
+# - zadna metoda teto cesty neni funkcne overena pro posledni zmeny planovace.
+# ****************************************************************************
+
+# === metoda: start_generation ===
 # ulozi nemenny snimek vstupu a spusti zvoleny pocet skutecnych procesu.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup data: overeny vstupni model; vytvori jej router nebo volajici
@@ -162,7 +184,18 @@ def start_generation(db: Session, data: GenerationStart, actor: User) -> JobResp
     return shared.job_dto(db, job)
 
 
-# === Method: control_generation ===
+
+
+# ****************************************************************************
+# *** povinne [p07.02, p07.03, p07.05] | ovladani behu ***
+# otazka: jak se pozastavi a obnovi vypocet bez ztraty prace?
+# - processes.active najde ovladani ulohy.
+# - running.clear pozastavi; running.set obnovi; stopped.set ukonci.
+# - worker.checkpoint tyto signaly kontroluje mezi castmi hledani.
+# - restart v ui znamena zastavit, otevrit konfiguraci a znovu vyslovne spustit novou ulohu.
+# ****************************************************************************
+
+# === metoda: control_generation ===
 # meni stav bez nahrazeni vstupu nebo zahozeni rozpracovaneho hledani.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup data: overeny vstupni model; vytvori jej router nebo volajici

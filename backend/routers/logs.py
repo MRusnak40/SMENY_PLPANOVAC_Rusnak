@@ -27,7 +27,7 @@ router = APIRouter(tags=["Logs"])
 WEB = Path(__file__).resolve().parents[1] / "web" / "logs"
 
 
-# === Class: LogEntry ===
+# === trida: LogEntry ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class LogEntry(BaseModel):
     # - nazev zdrojoveho souboru logu
@@ -36,7 +36,7 @@ class LogEntry(BaseModel):
     text: str
 
 
-# === Class: LogTail ===
+# === trida: LogTail ===
 # urcuje typy poli, ktera pydantic nacte a overi.
 class LogTail(BaseModel):
     # - shromazdene pokusy nebo zaznamy logu
@@ -49,7 +49,7 @@ class LogTail(BaseModel):
     unavailable: int
 
 
-# === Method: logs_page ===
+# === metoda: logs_page ===
 # vrati stranku prohlizece logu bez soukromych zaznamu.
 # vstupy: volajici nepredava zadne argumenty
 # - zaregistruje obsluhu teto http cesty
@@ -62,7 +62,7 @@ def logs_page():
     return FileResponse(WEB / "index.html", media_type="text/html")
 
 
-# === Method: logs_script ===
+# === metoda: logs_script ===
 # vrati soubor javascriptu prohlizece logu.
 # vstupy: volajici nepredava zadne argumenty
 # - zaregistruje obsluhu teto http cesty
@@ -74,7 +74,7 @@ def logs_script():
     return FileResponse(WEB / "app.mjs", media_type="text/javascript")
 
 
-# === Method: logs_style ===
+# === metoda: logs_style ===
 # vrati soubor stylu prohlizece logu.
 # vstupy: volajici nepredava zadne argumenty
 # - zaregistruje obsluhu teto http cesty
@@ -86,7 +86,7 @@ def logs_style():
     return FileResponse(WEB / "style.css", media_type="text/css")
 
 
-# === Method: logs_tail ===
+# === metoda: logs_tail ===
 # po overeni role vedouciho vrati nedavne zaznamy logu.
 # vstup user: vedouci dodany zavislosti fastapi kontrolujici roli
 # vstup limit: nejvyssi pocet od volajiciho

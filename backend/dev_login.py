@@ -58,7 +58,7 @@ test_credentials = Table(
 )
 
 
-# === Method: create_table ===
+# === metoda: create_table ===
 # vytvori volitelnou tabulku vyvojovych hesel, pokud dosud neexistuje.
 # vstup bind: databazovy engine nebo pripojeni od volajiciho
 # vraci: zadna navratova hodnota
@@ -67,7 +67,7 @@ def create_table(bind) -> None:
     test_credentials.create(bind, checkfirst=True)
 
 
-# === Method: remember_password ===
+# === metoda: remember_password ===
 # ulozi kopii overeneho hesla pro volitelny vyber vyvojoveho uctu.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup user: objekt uctu predany volajicim
@@ -101,7 +101,7 @@ def remember_password(db: Session, user: User, password: str) -> None:
         )
 
 
-# === Method: account_rows ===
+# === metoda: account_rows ===
 # nacte ucty a kopie hesel odpovidajici aktualnimu otisku hesla.
 # vstup db: otevrena databazova relace od volajiciho
 def account_rows(db: Session):
@@ -138,7 +138,7 @@ def account_rows(db: Session):
     )
 
 
-# === Method: purge ===
+# === metoda: purge ===
 # odstrani volitelnou tabulku kopii hesel a zachova bezne ucty.
 # vstup bind: databazovy engine nebo pripojeni od volajiciho
 # vraci: zadna navratova hodnota

@@ -15,6 +15,15 @@ import {
   Table,
 } from '../components/ui'
 
+
+
+// ****************************************************************************
+// *** povinne [p06, p07] | ovladani vypoctu ***
+// - start posle volby pres perform -> http-api.startGeneration -> backend/routers/generation.py.
+// - pozastaveni a obnoveni vola controlGeneration; restart nejprve zastavi a otevre konfiguraci.
+// - skutecny vypocet bezi v backend/services/processes.py -> worker -> rules.search_batch.
+// ****************************************************************************
+
 export function GenerationPage({ data, navigate, perform, refresh, busy }) {
   const [config, setConfig] = useState({
     month: data.planning.month,

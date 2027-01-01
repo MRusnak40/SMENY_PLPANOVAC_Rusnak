@@ -58,7 +58,7 @@ export function WorkspaceConnection({
           {user.role === 'admin' && (
             <a
               className="rounded px-2 py-2 text-sm text-brand underline underline-offset-4 focus-visible:outline-2"
-              href="/logs"
+              href={`${import.meta.env.BASE_URL}logs`}
             >
               Otevřít logy
             </a>

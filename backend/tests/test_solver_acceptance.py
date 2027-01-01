@@ -42,10 +42,10 @@ from services.solver import generate_schedules
 from fixtures import employee, settings
 
 
-# === Class: SolverAcceptanceTests ===
+# === trida: SolverAcceptanceTests ===
 # sdruzuje testy, ktere knihovna unittest vyhleda a spusti.
 class SolverAcceptanceTests(unittest.TestCase):
-    # === Method: setUp ===
+    # === metoda: setUp ===
     # pred kazdou testovaci metodou pripravi cerstva testovaci data.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def setUp(self):
@@ -63,7 +63,7 @@ class SolverAcceptanceTests(unittest.TestCase):
             requests=[],
         )
 
-    # === Method: solve ===
+    # === metoda: solve ===
     # spusti hledani a overi nezmeneny vstup, uplne smeny a jedinecne vysledky.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def solve(self):
@@ -119,14 +119,14 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - vrati pripraveny vysledek
         return results
 
-    # === Method: test_unlimited_enumerates_all_four_small_solutions ===
+    # === metoda: test_unlimited_enumerates_all_four_small_solutions ===
     # overovane chovani: overi vycteni vsech ctyr malych reseni bez limitu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_unlimited_enumerates_all_four_small_solutions(self):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 4)
 
-    # === Method: test_no_double_shift_leaves_two_solutions ===
+    # === metoda: test_no_double_shift_leaves_two_solutions ===
     # overovane chovani: overi dve reseni pri zakazu dvou smen denne.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_no_double_shift_leaves_two_solutions(self):
@@ -135,7 +135,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 2)
 
-    # === Method: test_no_preferences_still_yields_all_solutions ===
+    # === metoda: test_no_preferences_still_yields_all_solutions ===
     # overovane chovani: overi nalezeni vsech reseni i bez preferenci.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_no_preferences_still_yields_all_solutions(self):
@@ -144,7 +144,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 4)
 
-    # === Method: test_preferences_do_not_remove_valid_schedules ===
+    # === metoda: test_preferences_do_not_remove_valid_schedules ===
     # overovane chovani: overi, ze preference nevyradi platne rozpisy.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_preferences_do_not_remove_valid_schedules(self):
@@ -173,7 +173,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 4)
 
-    # === Method: test_binding_unavailability_removes_day_assignments ===
+    # === metoda: test_binding_unavailability_removes_day_assignments ===
     # overovane chovani: overi vyradeni denniho prirazeni zavaznou nedostupnosti.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_binding_unavailability_removes_day_assignments(self):
@@ -202,7 +202,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 2)
 
-    # === Method: test_qualification_minimum_selects_the_qualified_doctor ===
+    # === metoda: test_qualification_minimum_selects_the_qualified_doctor ===
     # overovane chovani: overi vyber kvalifikovaneho lekare podle minima kvalifikace.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_qualification_minimum_selects_the_qualified_doctor(self):
@@ -219,7 +219,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - vyzaduje pravdivou podminku
         self.assertTrue(all(r[date(2027, 2, 1), "day"] == [1] for r in results))
 
-    # === Method: test_hour_cap_is_binding ===
+    # === metoda: test_hour_cap_is_binding ===
     # overovane chovani: overi zavaznost hodinoveho limitu.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_hour_cap_is_binding(self):
@@ -228,7 +228,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 2)
 
-    # === Method: test_proven_unsatisfiable_returns_no_schedule ===
+    # === metoda: test_proven_unsatisfiable_returns_no_schedule ===
     # overovane chovani: overi prazdny vystup pro prokazatelne neresitelne zadani.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_proven_unsatisfiable_returns_no_schedule(self):
@@ -237,7 +237,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.solve(), [])
 
-    # === Method: test_blocked_cooperation_is_symmetric ===
+    # === metoda: test_blocked_cooperation_is_symmetric ===
     # overovane chovani: overi oboustrannost zakazane spoluprace.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_blocked_cooperation_is_symmetric(self):
@@ -250,7 +250,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(self.solve(), [])
 
-    # === Method: test_required_cooperation_means_any_not_all ===
+    # === metoda: test_required_cooperation_means_any_not_all ===
     # overovane chovani: overi, ze pozadovana spoluprace vyzaduje alespon jednoho, nikoli vsechny kolegy.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_required_cooperation_means_any_not_all(self):
@@ -265,7 +265,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 3)
 
-    # === Method: test_weekend_profile_overrides_weekday_coverage ===
+    # === metoda: test_weekend_profile_overrides_weekday_coverage ===
     # overovane chovani: overi prednost vikendoveho profilu pred obsazenim pracovniho dne.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_weekend_profile_overrides_weekday_coverage(self):
@@ -303,7 +303,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - vyzaduje pravdivou podminku
         self.assertTrue(all(not ids for ids in results[0].values()))
 
-    # === Method: test_individual_weekly_minimum_is_applied ===
+    # === metoda: test_individual_weekly_minimum_is_applied ===
     # overovane chovani: overi uplatneni osobniho tydenniho minima.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_individual_weekly_minimum_is_applied(self):
@@ -314,7 +314,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - porovna skutecnou a ocekavanou hodnotu
         self.assertEqual(len(self.solve()), 2)
 
-    # === Method: test_rest_checks_previous_night_across_days ===
+    # === metoda: test_rest_checks_previous_night_across_days ===
     # overovane chovani: overi odpocinek pres hranici dnu po predchozi nocni.
     # vstup self: testovaci instance vytvorena knihovnou unittest
     def test_rest_checks_previous_night_across_days(self):
@@ -331,7 +331,7 @@ class SolverAcceptanceTests(unittest.TestCase):
 
 
 # - provede jen pri primem spusteni souboru
-    # === Method: test_temporary_block_suspension_is_symmetric ===
+    # === metoda: test_temporary_block_suspension_is_symmetric ===
     # overi, ze kterykoli clen muze docasne vypnout trvaly oboustranny zakaz.
     # vstup self: testovaci instance z knihovny unittest
     def test_temporary_block_suspension_is_symmetric(self):
@@ -350,7 +350,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - vyzaduje prave jedno nalezene reseni
         self.assertEqual(len(self.solve()), 1)
 
-    # === Method: test_dated_availability_overrides_repeated_unavailability ===
+    # === metoda: test_dated_availability_overrides_repeated_unavailability ===
     # overi prednost konkretniho povoleneho dne pred trvalym opakovanym omezenim.
     # vstup self: testovaci instance z knihovny unittest
     def test_dated_availability_overrides_repeated_unavailability(self):
@@ -377,7 +377,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - vyzaduje prave dve nalezena reseni
         self.assertEqual(len(self.solve()), 2)
 
-    # === Method: test_disjoint_partitions_cover_the_same_solution_set ===
+    # === metoda: test_disjoint_partitions_cover_the_same_solution_set ===
     # overi, ze rozdeleni hledani nezdvojuje ani neztraci platna reseni.
     # vstup self: testovaci instance z knihovny unittest
     def test_disjoint_partitions_cover_the_same_solution_set(self):
@@ -394,7 +394,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         # - vyzaduje ctyri ruzne podpisy bez duplicit
         self.assertEqual(len(signatures), 4)
 
-    # === Method: test_scope_only_rule_disables_numeric_limits ===
+    # === metoda: test_scope_only_rule_disables_numeric_limits ===
     # overi vypnuti ciselnych limitu globalnim null a zachovani vylozene osobni nuly.
     # vstup self: testovaci instance z knihovny unittest
     def test_scope_only_rule_disables_numeric_limits(self):
@@ -408,7 +408,7 @@ class SolverAcceptanceTests(unittest.TestCase):
         self.assertEqual(len(self.solve()), 1)
 
 
-    # === Method: test_disabled_global_numbers_include_consecutive_limits ===
+    # === metoda: test_disabled_global_numbers_include_consecutive_limits ===
     # overi, ze globalni pravidlo se samotnym rozsahem vypne i ciselne limity smen za sebou.
     # vstup self: testovaci instance z knihovny unittest
     def test_disabled_global_numbers_include_consecutive_limits(self):

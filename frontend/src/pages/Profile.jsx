@@ -9,6 +9,14 @@ import {
   SectionTitle,
 } from '../components/ui'
 
+
+
+// ****************************************************************************
+// *** vlastni [v02.07] | profesni profil, castecne splneno ***
+// - profil zobrazuje profesi a kvalifikace.
+// - otevreny nesoulad: personal se muze dostat i k profesnim udajum kolegu; viz requirements_review.md.
+// ****************************************************************************
+
 export function ProfilePage({
   data,
   user,

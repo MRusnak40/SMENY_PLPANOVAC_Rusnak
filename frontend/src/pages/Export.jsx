@@ -12,6 +12,14 @@ import {
   Select,
 } from '../components/ui'
 
+
+
+// ****************************************************************************
+// *** vlastni [v08.07] | tabulkovy export ***
+// - window.print otevre tiskovy dialog; uzivatel zvoli ulozeni do pdf.
+// - tabulka obsahuje den, datum, casy a jmena denni i nocni smeny.
+// ****************************************************************************
+
 export function ExportPage({ data }) {
   const [month, setMonth] = useState(
     data.schedules[0]?.month || data.planning.month,

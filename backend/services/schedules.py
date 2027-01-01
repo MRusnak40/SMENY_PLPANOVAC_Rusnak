@@ -17,7 +17,16 @@ from sqlalchemy.orm import Session
 from services import data as shared, planning
 
 
-# === Method: publish_schedule ===
+
+
+# ****************************************************************************
+# *** vlastni [v09.09, v09.10] | zverejneni ***
+# otazka: kde se schvali rozpis a zpristupni personalu?
+# - planning.validate_schedule overi aktualni pravidla.
+# - odmitne prekryv jinych publikovanych obdobi a v danem obdobi ponecha jedine zverejneni.
+# ****************************************************************************
+
+# === metoda: publish_schedule ===
 # overi a zverejni jeden rozpis jako jediny zverejneny v danem obdobi.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup schedule_id: identifikator rozpisu; preda jej router nebo sluzba

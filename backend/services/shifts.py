@@ -13,7 +13,16 @@ from sqlalchemy.orm import Session
 from services import data as shared, planning
 
 
-# === Method: update_shift ===
+
+
+# ****************************************************************************
+# *** vlastni [v09.05 az v09.09] | rucni uprava ***
+# otazka: kde vedouci pridava a odebira zamestnance ze smeny?
+# - novy seznam prirazeni musi obsahovat aktivni existujici zamestnance.
+# - planning.validate_schedule overi cely vysledny rozpis pred potvrzenim.
+# ****************************************************************************
+
+# === metoda: update_shift ===
 # prirazeni ulozi jen tehdy, pokud cely vysledny rozpis zustane platny.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup shift_id: identifikator smeny; z adresy nebo volajici sluzby
@@ -54,7 +63,16 @@ def update_shift(db: Session, shift_id: int, data: ShiftUpdate, actor: User) -> 
     db.commit()
 
 
-# === Method: find_swap_candidates ===
+
+
+# ****************************************************************************
+# *** vlastni [v10.04, v10.05] | vyhledani vymen ***
+# otazka: kde se hledaji jen platne moznosti vymeny?
+# - owned_published_shift overi nabizenou vlastni smenu.
+# - planning.check_exchange nasimuluje kazdou dvojici a neplatne moznosti vyradi.
+# ****************************************************************************
+
+# === metoda: find_swap_candidates ===
 # vrati jen prave platne dvojice prijemcu a smen bez zverejneni soukromych pravidel.
 # vstup db: otevrena databazova relace; preda ji volajici sluzba nebo router
 # vstup shift_id: identifikator smeny; z adresy nebo volajici sluzby

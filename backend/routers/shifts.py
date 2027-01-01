@@ -29,7 +29,7 @@ from services import shifts as service
 router = APIRouter(prefix="/shifts", tags=["Shifts"])
 
 
-# === Method: update_shift ===
+# === metoda: update_shift ===
 # po kontrole opravneni zmeni prirazeni vybrane smeny.
 # vstup shift_id: identifikator zaznamu z cesty v adrese
 # vstup data: overeny vstup od volajiciho nebo fastapi
@@ -53,7 +53,7 @@ def update_shift(
     return Response(status_code=204)
 
 
-# === Method: find_swap_candidates ===
+# === metoda: find_swap_candidates ===
 # vyhleda mozne vymeny smeny vlastnene zamestnancem.
 # vstup shift_id: identifikator zaznamu z cesty v adrese
 # vstup user: zamestnanec dodany zavislosti fastapi kontrolujici roli

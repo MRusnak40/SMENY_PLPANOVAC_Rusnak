@@ -54,7 +54,7 @@ from schemas import UserResponse
 password_hasher = PasswordHash.recommended()
 
 
-# === Method: hash_password ===
+# === metoda: hash_password ===
 # vytvori otisk hesla pomoci nainstalovane knihovny.
 # vstup plain_password: odeslane heslo od volajiciho
 # vraci: textova hodnota
@@ -63,7 +63,7 @@ def hash_password(plain_password: str) -> str:
     return password_hasher.hash(plain_password)
 
 
-# === Method: verify_password ===
+# === metoda: verify_password ===
 # overi zadane heslo proti ulozenemu otisku.
 # vstup plain_password: odeslane heslo od volajiciho
 # vstup stored_hash: ulozeny otisk hesla od volajiciho
@@ -85,7 +85,7 @@ _DUMMY_HASH = hash_password("unused-authentication-timing-password")
 _TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 
-# === Method: token_digest ===
+# === metoda: token_digest ===
 # prevede token na otisk sha-256 pro ulozeni do databaze.
 # vstup token: text tokenu predany volajicim
 # vraci: textova hodnota
@@ -94,7 +94,7 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
-# === Method: read_session_token ===
+# === metoda: read_session_token ===
 # nacte pristupovou cookie a overi jeji format.
 # vstup request: http pozadavek dodany fastapi
 # vstup config: nastaveni ze zavislosti nebo od volajiciho
@@ -106,7 +106,7 @@ def read_session_token(request: Request, config: ApiConfig) -> str | None:
     return value if _TOKEN.fullmatch(value) else None
 
 
-# === Method: read_refresh_token ===
+# === metoda: read_refresh_token ===
 # nacte obnovovaci cookie a overi jeji format.
 # vstup request: http pozadavek dodany fastapi
 # vstup config: nastaveni ze zavislosti nebo od volajiciho
@@ -118,7 +118,7 @@ def read_refresh_token(request: Request, config: ApiConfig) -> str | None:
     return value if _TOKEN.fullmatch(value) else None
 
 
-# === Method: _utc ===
+# === metoda: _utc ===
 # prevede cas na utc a zohledni casy testovaci sqlite.
 # vstup value: hodnota predana volajicim
 # vraci: datum a cas
@@ -128,7 +128,7 @@ def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-# === Method: credential_digest ===
+# === metoda: credential_digest ===
 # vytvori otisk udaju uctu, aby jejich zmeny zrusily platnost relaci.
 # vstup user: objekt uctu predany volajicim
 # vraci: textova hodnota
@@ -144,7 +144,7 @@ def credential_digest(user: User) -> str:
     ).hexdigest()
 
 
-# === Method: revoke_user_sessions ===
+# === metoda: revoke_user_sessions ===
 # v teto transakci smaze pristupove a obnovovaci zaznamy uzivatele.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup user_id: identifikator zaznamu dodany volajicim
@@ -163,7 +163,7 @@ def revoke_user_sessions(db: Session, user_id: int) -> None:
     db.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
 
 
-# === Method: revoke_changed_credentials ===
+# === metoda: revoke_changed_credentials ===
 # smaze relace pred ulozenim zmenenych prihlasovacich udaju pomoci sqlalchemy.
 # vstup mapper: mapovani modelu dodane sqlalchemy
 # vstup connection: otevrene pripojeni dodane sqlalchemy
@@ -195,7 +195,7 @@ def revoke_changed_credentials(mapper, connection, user: User) -> None:
         connection.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
 
 
-# === Method: authenticate_user ===
+# === metoda: authenticate_user ===
 # overi email, heslo a aktivni stav uctu.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup email: email uctu od volajiciho
@@ -227,7 +227,7 @@ def authenticate_user(db: Session, email: str, password: str) -> User:
     return user
 
 
-# === Method: user_response ===
+# === metoda: user_response ===
 # sestavi verejne udaje prihlaseneho uctu a prevede roli vedouciho.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup user: objekt uctu predany volajicim
@@ -287,7 +287,7 @@ def user_response(db: Session, user: User) -> UserResponse:
     )
 
 
-# === Method: set_session_cookies ===
+# === metoda: set_session_cookies ===
 # prida pristupovou, obnovovaci a csrf cookie se spravnou platnosti.
 # vstup response: odpoved od volajiciho nebo fastapi
 # vstup config: nastaveni ze zavislosti nebo od volajiciho
@@ -368,7 +368,7 @@ def set_session_cookies(
     )
 
 
-# === Method: clear_session_cookies ===
+# === metoda: clear_session_cookies ===
 # odstrani prihlasovaci cookie v odpovedi prohlizeci.
 # vstup response: odpoved od volajiciho nebo fastapi
 # vstup config: nastaveni ze zavislosti nebo od volajiciho
@@ -407,7 +407,7 @@ def clear_session_cookies(response: Response, config: ApiConfig) -> None:
         )
 
 
-# === Method: _revoke_family ===
+# === metoda: _revoke_family ===
 # smaze pristupove a obnovovaci zaznamy jedne rodiny prihlaseni.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup family_id: identifikator zaznamu dodany volajicim
@@ -435,7 +435,7 @@ def _revoke_family(db: Session, family_id: str) -> None:
     )
 
 
-# === Method: _mint_pair ===
+# === metoda: _mint_pair ===
 # vytvori nahodne tokeny a pripravi jejich databazove zaznamy bez potvrzeni transakce.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup user: objekt uctu predany volajicim
@@ -505,7 +505,7 @@ def _mint_pair(
     return access, refresh, csrf
 
 
-# === Method: _check_csrf ===
+# === metoda: _check_csrf ===
 # overi odeslany csrf token proti jeho ulozenemu otisku.
 # vstup value: hodnota predana volajicim
 # vstup expected: ocekavany otisk nacteny z relace
@@ -524,7 +524,17 @@ def _check_csrf(value: str | None, expected: str) -> None:
         raise HTTPException(403, "Chybí platný CSRF token. Přihlas se znovu.")
 
 
-# === Method: start_session ===
+
+
+# ****************************************************************************
+# *** vlastni [v01.01] | prihlaseni a cookie ***
+# otazka: kde vznika prihlasovaci relace?
+# - authenticate_user predtim overi heslo a aktivni ucet.
+# - _mint_pair vytvori pristupovy, obnovovaci a csrf token; databaze uchovava otisky.
+# - set_session_cookies vrati chranene cookie prohlizeci.
+# ****************************************************************************
+
+# === metoda: start_session ===
 # nahradi tuto prihlasovaci relaci a po potvrzeni transakce odesle nove cookie.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup request: http pozadavek dodany fastapi
@@ -604,7 +614,7 @@ def start_session(
     set_session_cookies(response, config, access, refresh, csrf, expires_at)
 
 
-# === Method: _locked_refresh ===
+# === metoda: _locked_refresh ===
 # pred zmenou relace zamkne uzivatele i obnovovaci zaznam.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup token_hash: otisk tokenu predany volajicim
@@ -638,7 +648,16 @@ def _locked_refresh(db: Session, token_hash: str) -> tuple[RefreshToken, User] |
     return (record, user) if record is not None and user is not None else None
 
 
-# === Method: refresh_session ===
+
+
+# ****************************************************************************
+# *** technicka volba | jednorazova obnova prihlaseni ***
+# otazka: jak pokracuje prihlaseni po vyprseni kratkeho tokenu?
+# - _locked_refresh zamkne uzivatele a obnovovaci zaznam.
+# - _check_csrf overi ochranu pozadavku; novy par neprodlouzi puvodni konec prihlaseni.
+# ****************************************************************************
+
+# === metoda: refresh_session ===
 # jednou pouzije obnovovaci token a nahradi dvojici tokenu.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup request: http pozadavek dodany fastapi
@@ -736,7 +755,7 @@ def refresh_session(
     return result
 
 
-# === Method: end_session ===
+# === metoda: end_session ===
 # overi ochranu odhlaseni, zrusi tuto rodinu prihlaseni a odstrani cookie.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup request: http pozadavek dodany fastapi
@@ -807,7 +826,7 @@ def end_session(
     clear_session_cookies(response, config)
 
 
-# === Method: authenticated_user ===
+# === metoda: authenticated_user ===
 # overi pristup, stav uctu, platnost relace a ochranu menicich pozadavku.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup request: http pozadavek dodany fastapi
@@ -876,12 +895,12 @@ def authenticated_user(
     return user
 
 
-# === Class: LoginThrottle ===
+# === trida: LoginThrottle ===
 # sleduje nedavne neuspesne pokusy o prihlaseni v tomto procesu.
 class LoginThrottle:
     """omezovani cetnosti v kazdem procesu pro soucasne nasazeni s jednim procesem api."""
 
-    # === Method: __init__ ===
+    # === metoda: __init__ ===
     # vytvori evidenci pokusu o prihlaseni s limitem a casovym oknem.
     # vstup self: aktualni instance vytvorena pythonem
     # vstup limit: nejvyssi pocet od volajiciho
@@ -895,7 +914,7 @@ class LoginThrottle:
         # - zamek chrani sdilenou evidenci pokusu
         self.lock = Lock()
 
-    # === Method: check ===
+    # === metoda: check ===
     # zaznamena pokus o prihlaseni a odmitne prekroceni limitu v casovem okne.
     # vstup self: aktualni instance vytvorena pythonem
     # vstup key: klient a email od volajiciho
@@ -934,7 +953,7 @@ class LoginThrottle:
                 # - odstrani nejstarsi ulozeny zaznam klienta
                 self.entries.popitem(last=False)
 
-    # === Method: reset ===
+    # === metoda: reset ===
     # vymaze historii pokusu o prihlaseni jednoho klienta a emailu.
     # vstup self: aktualni instance vytvorena pythonem
     # vstup key: klient a email od volajiciho

@@ -20,7 +20,17 @@ from security import hash_password
 from services import data as shared
 
 
-# === Method: create_employee ===
+
+
+# ****************************************************************************
+# *** povinne [p02.01, p02.05, p02.08, p02.09, p02.11 az p02.13] | novy zamestnanec ***
+# otazka: kde se zalozi ucet a osobni pravidla?
+# - hash_password vytvori otisk hesla.
+# - shared.replace_employee_relations ulozi kvalifikace, vazby a limity.
+# - shared.stale oznaci vstupy aktivnich vypoctu za zastarale.
+# ****************************************************************************
+
+# === metoda: create_employee ===
 # vytvori zamestnance z overeneho vstupu a uctu vedouciho.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup data: overeny vstup od volajiciho nebo fastapi
@@ -68,7 +78,17 @@ def create_employee(db: Session, data: EmployeeCreate, actor: User) -> EmployeeR
     return next(row for row in shared.employees(db, True) if row.id == str(user.id))
 
 
-# === Method: update_employee ===
+
+
+# ****************************************************************************
+# *** povinne [p02.02, p02.03, p02.06] | uprava a deaktivace ***
+# otazka: kde se zamestnanec upravi nebo deaktivuje?
+# - active=false vypne ucet; bod p02.03 dovoluje odebrani nebo deaktivaci.
+# - replace_employee_relations nahradi overene kvalifikace, limity a spolupraci.
+# - zmeny se potvrdi spolecne; fyzicke smazani zamestnance aplikace nenabizi.
+# ****************************************************************************
+
+# === metoda: update_employee ===
 # aktualizuje vybraneho zamestnance pouze dodanymi poli.
 # vstup db: otevrena databazova relace od volajiciho
 # vstup employee_id: identifikator zaznamu dodany volajicim

@@ -31,7 +31,7 @@ DbSession = Annotated[Session, Depends(get_db)]
 RecordId = Annotated[int, Path(ge=1, le=2147483647)]
 
 
-# === Method: get_config ===
+# === metoda: get_config ===
 # nacte nastaveni api ulozene v aktualni aplikaci.
 # vstup request: http pozadavek dodany fastapi
 # vraci: objekt nastaveni api
@@ -57,7 +57,7 @@ CsrfHeader = Annotated[
 ]
 
 
-# === Method: get_current_user ===
+# === metoda: get_current_user ===
 # overi prihlasovaci relaci a vrati prihlaseneho uzivatele.
 # vstup request: http pozadavek dodany fastapi
 # vstup db: databazova relace dodana zavislosti get_db
@@ -84,7 +84,7 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-# === Method: require_manager ===
+# === metoda: require_manager ===
 # povoli pozadavek jen uzivateli s roli vedouciho.
 # vstup user: uzivatel dodany prihlasovaci zavislosti fastapi
 # vraci: objekt uzivatele
@@ -97,7 +97,7 @@ def require_manager(user: CurrentUser) -> User:
     return user
 
 
-# === Method: require_staff ===
+# === metoda: require_staff ===
 # povoli pozadavek jen uzivateli s roli zamestnance.
 # vstup user: uzivatel dodany prihlasovaci zavislosti fastapi
 # vraci: objekt uzivatele
@@ -118,7 +118,7 @@ ManagerUser = Annotated[User, Depends(require_manager)]
 StaffUser = Annotated[User, Depends(require_staff)]
 
 
-# === Method: owned_published_shift ===
+# === metoda: owned_published_shift ===
 # overi, ze uzivatel vlastni danou smenu ve zverejnenem rozpisu.
 # vstup db: databazova relace dodana zavislosti get_db
 # vstup shift_id: identifikator zaznamu dodany volajicim

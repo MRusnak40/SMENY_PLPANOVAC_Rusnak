@@ -20,7 +20,7 @@ from services import swaps as service
 router = APIRouter(prefix="/swaps", tags=["Swaps"])
 
 
-# === Method: create_swap ===
+# === metoda: create_swap ===
 # vytvori nabidku vymeny s dvojicemi prijemcu a cilovych smen.
 # vstup data: overeny vstup od volajiciho nebo fastapi
 # vstup user: zamestnanec dodany zavislosti fastapi kontrolujici roli
@@ -43,7 +43,7 @@ def create_swap(data: SwapCreate, user: StaffUser, db: DbSession):
     return Response(status_code=204)
 
 
-# === Method: respond_swap ===
+# === metoda: respond_swap ===
 # zpracuje odpoved prijemce nebo zruseni odesilatelem.
 # vstup swap_id: identifikator zaznamu z cesty v adrese
 # vstup data: overeny vstup od volajiciho nebo fastapi

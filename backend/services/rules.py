@@ -21,7 +21,7 @@ NUMERIC = ("minDay", "maxDay", "minNight", "maxNight", "minTotal", "maxTotal", "
 FLAGS = ("restEnabled", "restHours", "noDouble", "noDayAfterNight")
 
 
-# === Method: in_range ===
+# === metoda: in_range ===
 # overi, zda datum patri do volitelneho intervalu pravidla vcetne obou kraju.
 # vstup row: slovnik pravidla s hranicemi from a to; ze snimku vstupu
 # vstup day: kalendarni datum smeny; pochazi z planovaneho obdobi
@@ -30,10 +30,20 @@ def in_range(row, day):
     return (not row.get("from") or row["from"] <= day.isoformat()) and (not row.get("to") or day.isoformat() <= row["to"])
 
 
-# === Class: Rules ===
+# === trida: Rules ===
 # cte nemenny snimek vstupu kompatibilni s json a overuje kandidaty prirazeni.
 class Rules:
-    # === Method: __init__ ===
+
+
+    # ****************************************************************************
+    # *** povinne [p05.01, p05.02] | vstupy a planovane smeny ***
+    # otazka: kde vznikne seznam dnu a typu smen?
+    # - snimek z planning.snapshot obsahuje skutecne nastaveni, zamestnance a pozadavky.
+    # - keys vytvori denni a nocni smenu pro kazdy den obdobi.
+    # - databazove objekty smen se ulozi az v processes.save_result.
+    # ****************************************************************************
+
+    # === metoda: __init__ ===
     # overi strukturu snimku a pripravi data a vyhledavani zamestnancu.
     # vstup snapshot: ulozena vstupni data generovani od volajiciho
     def __init__(self, snapshot):
@@ -68,7 +78,17 @@ class Rules:
                         # - textova hodnota zapsana primo v kodu
                         for row in snapshot.get("context", []) for identifier in row["employeeIds"]]
 
-    # === Method: _available ===
+
+
+    # ****************************************************************************
+    # *** povinne [p03.01 az p03.07, p05.04] | dostupnost ***
+    # otazka: kde se vyhodnoti dovolena a povolene smeny?
+    # - vybere pozadavky zamestnance pro dany den.
+    # - konkretni datovane zaznamy maji prednost pred opakovanymi omezenimi.
+    # - nedostupnost a dovolena zakazuji smenu; pozitivni dostupnost omezuje povolene typy.
+    # ****************************************************************************
+
+    # === metoda: _available ===
     # uplatni zavaznou dostupnost a povoli datovane vyjimky z trvalych pravidel.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup identifier: ciselny identifikator zamestnance; preda jej volajici
@@ -99,7 +119,7 @@ class Rules:
         # - vrati pripraveny vysledek
         return not allowed or any(r in matching and r.get("shiftType", "both") in {kind, "both"} for r in allowed)
 
-    # === Method: _coverage ===
+    # === metoda: _coverage ===
     # urci obsazeni pracovniho dne nebo vikendu, pripadne spolecny zakladni profil.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup day: kalendarni datum smeny; pochazi z planovaneho obdobi
@@ -121,7 +141,17 @@ class Rules:
                     # - qualificationcount: nejmensi pocet kvalifikovanych lekaru
                     qualificationCount=self.settings.get("qualification" + kind.title(), 0))
 
-    # === Method: _effective ===
+
+
+    # ****************************************************************************
+    # *** povinne [p04.07 az p04.13] | globalni a osobni vyjimky ***
+    # otazka: kde se slouci globalni a individualni limity?
+    # - nejprve se nacte globalni nastaveni a pravidla daneho rozsahu.
+    # - osobni nenulove i vylozene nulove hodnoty mohou prepsat globalni vychozi hodnoty.
+    # - datovana pravidla se pouziji jen ve svem intervalu; none muze znamenat vypnuti nebo dedeni podle vrstvy.
+    # ****************************************************************************
+
+    # === metoda: _effective ===
     # slouci globalni a osobni limity bez ztraty vylozene zadane nuly nebo false.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup employee: udaje zamestnance; pochazeji z nemenneho snimku vstupu
@@ -187,7 +217,7 @@ class Rules:
         # - vrati pripraveny vysledek
         return result, bounds
 
-    # === Method: _relations_for_shift ===
+    # === metoda: _relations_for_shift ===
     # urci aktivni skupiny kolegu a docasna vypnuti vazeb pro jednu smenu.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup employee: udaje zamestnance; pochazeji z nemenneho snimku vstupu
@@ -228,7 +258,18 @@ class Rules:
         # - vrati pripraveny vysledek
         return groups
 
-    # === Method: valid_shift ===
+
+
+    # ****************************************************************************
+    # *** povinne [p05.04 az p05.06] | kontrola jedne smeny ***
+    # otazka: kde se kontroluje obsazeni, kvalifikace a spoluprace?
+    # - coverage urci pozadovane obsazeni a minima profesi.
+    # - available overi kazdeho zamestnance; relations vrati platne vazby kolegu.
+    # - kontroluje i minimalni pocet lekaru s pozadovanou kvalifikaci.
+    # - zakazy jsou oboustranne; pozadovana skupina znamena alespon jednoho kolegu.
+    # ****************************************************************************
+
+    # === metoda: valid_shift ===
     # overi presne obsazeni, dostupnost, minima profesi a spolupraci.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup day: kalendarni datum smeny; pochazi z planovaneho obdobi
@@ -290,7 +331,19 @@ class Rules:
         # - vrati pripraveny vysledek
         return True
 
-    # === Method: valid ===
+
+
+    # ****************************************************************************
+    # *** povinne [p05.06, p05.07, p05.10] | kontrola celeho rozpisu ***
+    # otazka: kde se overuji limity a navaznost smen?
+    # - valid_shift overi kazdou dotcenou smenu.
+    # - effective poskytne tydenni i celkove limity a jejich vyjimky.
+    # - metoda secte denni a nocni smeny, overi dvojite smeny a souvisle serie.
+    # - navic [v04.14, v04.15] overuje zapnuty odpocinek a pracovni hodiny.
+    # - stejnou kontrolu pouzivaji generovani, rucni upravy, zverejneni a vymeny.
+    # ****************************************************************************
+
+    # === metoda: valid ===
     # uplatni stejne limity na uplne rozpisy i castecne vetve hledani.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup candidate: prave zkousena prirazeni smen; sestavi je hledani nebo sluzba
@@ -423,13 +476,23 @@ class Rules:
         # - vrati pripraveny vysledek
         return True
 
-    # === Method: _candidate_ids ===
+
+
+    # ****************************************************************************
+    # *** povinne [p05.08] | nezavazne preference ***
+    # otazka: kde preference ovlivni poradi, ale nevyradi platny rozpis?
+    # - available vybere zpusobile zamestnance.
+    # - vnorena metoda score ohodnoti nezavazne preference.
+    # - razeni meni jen poradi zkoumani; mnozina dostupnych kandidatu zustane zachovana.
+    # ****************************************************************************
+
+    # === metoda: _candidate_ids ===
     # seradi identifikatory zpusobilych zamestnancu podle nezavaznych preferenci.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup day: kalendarni datum smeny; pochazi z planovaneho obdobi
     # vstup kind: typ smeny denni nebo nocni; pochazi z klice smeny
     def _candidate_ids(self, day, kind):
-        # === Method: score ===
+        # === metoda: score ===
         # seradi kandidaty pomoci nezavaznych preferenci zamestnancu.
         # vstup identifier: hodnota dodana volajicim
         def score(identifier):
@@ -450,7 +513,7 @@ class Rules:
         # - vrati pripraveny vysledek
         return tuple(ids)
 
-    # === Method: cached ===
+    # === metoda: cached ===
     # uchovava omezeny pocet vypoctenych hodnot uvnitr nemenneho snimku vstupu.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup category: nazev oddelene mezipameti; zvoli jej volajici metoda
@@ -474,7 +537,7 @@ class Rules:
         # - vrati drive ulozenou nebo nove vypoctenou hodnotu
         return cache[key]
 
-    # === Method: available ===
+    # === metoda: available ===
     # znovu pouzije kontrolu dostupnosti stejneho zamestnance, data a smeny.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup identifier: ciselny identifikator zamestnance; preda jej volajici
@@ -484,7 +547,7 @@ class Rules:
         # - dostupnost ulozi pod klicem zamestnance, data a smeny
         return self.cached("availability", (identifier, day, kind), lambda: self._available(identifier, day, kind))
 
-    # === Method: coverage ===
+    # === metoda: coverage ===
     # znovu pouzije vyhodnoceny profil obsazeni pro kategorii dne.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup day: kalendarni datum smeny; pochazi z planovaneho obdobi
@@ -493,7 +556,7 @@ class Rules:
         # - profil sdili mezi dny stejne kategorie a smeny
         return self.cached("coverage", (day.weekday() >= 5, kind), lambda: self._coverage(day, kind))
 
-    # === Method: effective ===
+    # === metoda: effective ===
     # znovu pouzije globalni a osobni pravidla stejneho zamestnance, data a rozsahu.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup employee: udaje zamestnance; pochazeji z nemenneho snimku vstupu
@@ -503,7 +566,7 @@ class Rules:
         # - limity ulozi podle zamestnance, data a rozsahu
         return self.cached("limits", (int(employee["id"]), day, scope), lambda: self._effective(employee, day, scope))
 
-    # === Method: relations ===
+    # === metoda: relations ===
     # znovu pouzije nemenna pravidla spoluprace zamestnance pro jednu smenu.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup employee: udaje zamestnance; pochazeji z nemenneho snimku vstupu
@@ -513,7 +576,7 @@ class Rules:
         # - vazby uchova v nemenne mnozine pro danou smenu
         return self.cached("relations", (int(employee["id"]), day, kind), lambda: frozenset(self._relations_for_shift(employee, day, kind)))
 
-    # === Method: candidate_ids ===
+    # === metoda: candidate_ids ===
     # znovu pouzije serazene identifikatory bez ukladani vsech kombinaci.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup day: kalendarni datum smeny; pochazi z planovaneho obdobi
@@ -522,7 +585,7 @@ class Rules:
         # - vrati ulozena nebo nove serazena id kandidatu
         return self.cached("candidates", (day, kind), lambda: self._candidate_ids(day, kind))
 
-    # === Method: choices ===
+    # === metoda: choices ===
     # zachova samostatne rozhrani hledani v poradi preferenci.
     # vstup self: aktualni objekt; python jej doda pri volani metody
     # vstup day: kalendarni datum smeny; pochazi z planovaneho obdobi
@@ -532,7 +595,7 @@ class Rules:
         return combinations(self.candidate_ids(day, kind), self.coverage(day, kind)["total"])
 
 
-# === Class: SearchFrame ===
+# === trida: SearchFrame ===
 # popisuje neprekryvajici se nedokonceny podstrom bez serializace generatoru pythonu.
 @dataclass(frozen=True)
 class SearchFrame:
@@ -544,7 +607,7 @@ class SearchFrame:
     stop_choice: int | None = None
 
 
-# === Class: SearchBatch ===
+# === trida: SearchBatch ===
 # vrati nedokoncenou praci a nejvyse jednoho kandidata pro jednu rezervaci.
 @dataclass
 class SearchBatch:
@@ -556,7 +619,7 @@ class SearchBatch:
     nodes: int
 
 
-# === Method: combination_at ===
+# === metoda: combination_at ===
 # sestavi jednu kombinaci bez prochazeni vsech predchozich poradi.
 # vstup identifiers: kandidati jako ciselna id; z vyberu zpusobilych zamestnancu
 # vstup size: pocet clenu kombinace; pochazi z pozadovaneho obsazeni
@@ -588,7 +651,17 @@ def combination_at(identifiers, size, rank):
     return tuple(result)
 
 
-# === Method: split_frame ===
+
+
+# ****************************************************************************
+# *** povinne [p06.03] | neprekryvajici se casti stromu ***
+# otazka: jak se jedna vetev rozdeli bez duplicitni prace?
+# - kombinace maji poradova cisla od nuly.
+# - interval se rozdeli ve stredu; horni hranice do intervalu nepatri.
+# - obe casti se vrati jako samostatne prenositelne objekty pro koordinator.
+# ****************************************************************************
+
+# === metoda: split_frame ===
 # rozdeli siroky zbyvajici interval poradi na neprekryvajici se ukoly.
 # vstup rules: objekt vyhodnocujici pravidla snimku; preda jej hledani
 # vstup frame: jedna nedokoncena vetev; preda ji planovac ukolu
@@ -617,7 +690,18 @@ def split_frame(rules, frame):
     return (SearchFrame(frame.prefix, frame.next_choice, middle), SearchFrame(frame.prefix, middle, stop))
 
 
-# === Method: search_batch ===
+
+
+# ****************************************************************************
+# *** povinne [p05.03, p05.10, p06.03] | hlavni hledani v davce ***
+# otazka: kde se skutecne generuji a vyradi kombinace?
+# - combination_at sestavi kombinaci na konkretnim poradi bez prochazeni predchozich.
+# - valid_shift odrizne neplatnou smenu; valid overi rozpracovany nebo uplny rozpis.
+# - checkpoint obslouzi pauzu a konec; allowed omezuje aktivni rezervaci.
+# - davka vrati nejvyse jedno reseni a vsechny zbyvajici vetve.
+# ****************************************************************************
+
+# === metoda: search_batch ===
 # prohleda omezenou davku a vrati prenositelny rozpracovany stav bez ztraty prace.
 # vstup rules: objekt vyhodnocujici pravidla snimku; preda jej hledani
 # vstup frontier: seznam nedokoncenych vetvi; preda jej koordinator
@@ -688,7 +772,17 @@ def search_batch(rules, frontier, checkpoint, allowed, max_nodes=256, seconds=0.
     return SearchBatch(stack, None, nodes)
 
 
-# === Method: search ===
+
+
+# ****************************************************************************
+# *** technicka volba | samostatne rozhrani hledani ***
+# otazka: kde je samostatny generator pro solver?
+# - solver.generate_schedules postupne predava vysledky teto metody.
+# - webovy beh sleduj v processes.worker -> search_batch -> valid.
+# - standalone rozhrani pouzivaji puvodni akceptacni testy.
+# ****************************************************************************
+
+# === metoda: search ===
 # prochazi neprekryvajici se vetve hledani pro jeden skutecny pracovni proces.
 # vstup snapshot: nemenny snimek vstupu; sestavi jej planovaci sluzba
 # vstup partition: dvojice indexu pracovnika a poctu casti; od volajiciho
@@ -717,7 +811,7 @@ def search(snapshot, partition=(0, 1), checkpoint=None):
     # - kandidat prirazeni zamestnancu ke smenam
     candidate = {}
 
-    # === Method: visit ===
+    # === metoda: visit ===
     # projde strom hledani a odrizne neplatne castecne rozpisy.
     # vstup index: poradi dalsi smeny od nuly; preda je rekurzivni hledani
     # vstup rank: poradi kombinace od nuly; pochazi z rozpracovane vetve

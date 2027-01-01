@@ -6,7 +6,7 @@
 # - kontroly: skutecna a pote ocekavana hodnota
 
 
-# === Method: settings ===
+# === metoda: settings ===
 # vrati sdilene umele nastaveni planovani pro oddelene testy.
 # vstupy: volajici nepredava zadne argumenty
 def settings():
@@ -65,7 +65,7 @@ def settings():
     )
 
 
-# === Method: employee ===
+# === metoda: employee ===
 # vrati umely zaznam zamestnance se zadanym testovacim identifikatorem.
 # vstup identifier: identifikator dodany volajicim testem
 def employee(identifier="2"):
@@ -90,7 +90,7 @@ def employee(identifier="2"):
     )
 
 
-# === Method: workspace ===
+# === metoda: workspace ===
 # vrati umely pracovni prostor pro oddelene testy http smerovani.
 # vstupy: volajici nepredava zadne argumenty
 def workspace():

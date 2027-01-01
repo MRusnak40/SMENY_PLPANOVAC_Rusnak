@@ -120,6 +120,14 @@ export function EmployeesPage({ data, navigate }) {
   )
 }
 
+
+
+// ****************************************************************************
+// *** povinne [p02] | sprava personalu ***
+// - createEmployee a updateEmployee smeruji do backend/services/employees.py.
+// - neaktivni ucet plni moznost deaktivace; kvalifikace a pravidla uklada replace_employee_relations.
+// ****************************************************************************
+
 export function EmployeeForm({ data, id, navigate, perform, busy }) {
   const original = data.employees.find((p) => p.id === id)
   const [form, setForm] = useState(

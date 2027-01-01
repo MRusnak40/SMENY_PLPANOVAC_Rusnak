@@ -19,7 +19,8 @@ export function createLogClient() {
         headers['Content-Type'] = 'application/json'
       if (options.method === 'POST' && csrfToken())
         headers['X-CSRF-Token'] = csrfToken()
-      const response = await fetch(`/api${path}`, {
+      const base = window.location.pathname.replace(/\/logs\/?$/, '')
+      const response = await fetch(`${base}/api${path}`, {
         ...options,
         headers,
         credentials: 'include',

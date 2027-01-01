@@ -18,7 +18,7 @@ from services import requests as service
 router = APIRouter(prefix="/requests", tags=["Requests"])
 
 
-# === Method: submit_requests ===
+# === metoda: submit_requests ===
 # pred uzaverkou odesle rozepsane pozadavky prihlaseneho zamestnance.
 # vstup user: zamestnanec dodany zavislosti fastapi kontrolujici roli
 # vstup db: databazova relace dodana zavislosti get_db
@@ -33,7 +33,7 @@ def submit_requests(user: StaffUser, db: DbSession):
     return Response(status_code=204)
 
 
-# === Method: create_request ===
+# === metoda: create_request ===
 # vytvori pozadavek po overeni ciloveho zamestnance a volajiciho.
 # vstup data: overeny vstup od volajiciho nebo fastapi
 # vstup user: uzivatel dodany prihlasovaci zavislosti fastapi
@@ -66,7 +66,7 @@ def create_request(data: RequestCreate, user: CurrentUser, db: DbSession):
     return service.create_request(db, data, user)
 
 
-# === Method: update_request ===
+# === metoda: update_request ===
 # overi vlastnictvi pozadavku a preda dodane zmeny servisni vrstve.
 # vstup request_id: identifikator zaznamu z cesty v adrese
 # vstup data: overeny vstup od volajiciho nebo fastapi
@@ -102,7 +102,7 @@ def update_request(
     return service.update_request(db, request_id, data, user)
 
 
-# === Method: decide_request ===
+# === metoda: decide_request ===
 # ulozi rozhodnuti vedouciho o vybranem pozadavku zamestnance.
 # vstup request_id: identifikator zaznamu z cesty v adrese
 # vstup data: overeny vstup od volajiciho nebo fastapi

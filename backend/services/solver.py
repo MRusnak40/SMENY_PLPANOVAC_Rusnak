@@ -12,7 +12,7 @@ from typing import Any, Literal
 CandidateSchedule = dict[tuple[date, Literal["day", "night"]], list[int]]
 
 
-# === Method: generate_schedules ===
+# === metoda: generate_schedules ===
 # vytvari platne rozpisy z jednoho nemenneho snimku vstupu planovani.
 # vstup snapshot: vstupni udaje generovani od volajici sluzby
 # vraci: iterator postupne poskytujici kandidaty rozpisu

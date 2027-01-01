@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 
-# === Class: ApiConfig ===
+# === trida: ApiConfig ===
 # uchovava nastaveni api a po vytvoreni overi jeho hodnoty.
 @dataclass(frozen=True)
 class ApiConfig:
@@ -37,7 +37,7 @@ class ApiConfig:
         "http://127.0.0.1:8000",
     )
 
-    # === Method: __post_init__ ===
+    # === metoda: __post_init__ ===
     # overi nastaveni pote, co python vytvori tento objekt konfigurace.
     # vstup self: aktualni instance vytvorena pythonem
     # vraci: zadna navratova hodnota
@@ -98,7 +98,7 @@ class ApiConfig:
                     "Cookies without Secure are allowed only on loopback origins."
                 )
 
-    # === Method: session_cookie ===
+    # === metoda: session_cookie ===
     # vrati nazev pristupove cookie pouzivany starsim volajicim kodem.
     # vstup self: aktualni instance vytvorena pythonem
     # vraci: textova hodnota
@@ -108,7 +108,7 @@ class ApiConfig:
         # - vrati vypocitanou hodnotu
         return self.access_cookie
 
-    # === Method: access_cookie ===
+    # === metoda: access_cookie ===
     # vrati nazev pristupove cookie pro http nebo https.
     # vstup self: aktualni instance vytvorena pythonem
     # vraci: textova hodnota
@@ -118,7 +118,7 @@ class ApiConfig:
         # - vrati vypocitanou hodnotu
         return "__Host-shift_access" if self.cookie_secure else "shift_access"
 
-    # === Method: refresh_cookie ===
+    # === metoda: refresh_cookie ===
     # vrati nazev obnovovaci cookie pro http nebo https.
     # vstup self: aktualni instance vytvorena pythonem
     # vraci: textova hodnota
@@ -129,7 +129,7 @@ class ApiConfig:
         # - vrati vypocitanou hodnotu
         return "__Secure-shift_refresh" if self.cookie_secure else "shift_refresh"
 
-    # === Method: csrf_cookie ===
+    # === metoda: csrf_cookie ===
     # vrati nazev csrf cookie pro http nebo https.
     # vstup self: aktualni instance vytvorena pythonem
     # vraci: textova hodnota
@@ -140,7 +140,7 @@ class ApiConfig:
         return "__Host-shift_csrf" if self.cookie_secure else "shift_csrf"
 
 
-# === Method: load_config ===
+# === metoda: load_config ===
 # nacte promenne prostredi a sestavi nastaveni api.
 # vstupy: volajici nepredava zadne argumenty
 # vraci: objekt nastaveni api

@@ -18,7 +18,7 @@ from services import employees as service
 router = APIRouter(prefix="/employees", tags=["Employees"])
 
 
-# === Method: create_employee ===
+# === metoda: create_employee ===
 # vytvori zamestnance z overeneho vstupu a uctu vedouciho.
 # vstup data: overeny vstup od volajiciho nebo fastapi
 # vstup user: vedouci dodany zavislosti fastapi kontrolujici roli
@@ -32,7 +32,7 @@ def create_employee(data: EmployeeCreate, user: ManagerUser, db: DbSession):
     return service.create_employee(db, data, user)
 
 
-# === Method: update_employee ===
+# === metoda: update_employee ===
 # aktualizuje vybraneho zamestnance pouze dodanymi poli.
 # vstup employee_id: identifikator zaznamu z cesty v adrese
 # vstup data: overeny vstup od volajiciho nebo fastapi

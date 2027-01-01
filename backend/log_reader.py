@@ -25,7 +25,7 @@ MAX_RECORD_CHARS = 8192
 MAX_RESPONSE_CHARS = 262144
 
 
-# === Method: _records ===
+# === metoda: _records ===
 # nacte omezeny konec souboru a spoji radky jednoho zaznamu logu.
 # vstup path: cesta k souboru od volajiciho
 # vstup fallback_time: cas souboru od volajici cteci funkce
@@ -108,7 +108,7 @@ def _records(path: Path, fallback_time: str) -> list[tuple[str, str, bool]]:
     return records
 
 
-# === Method: read_log_tail ===
+# === metoda: read_log_tail ===
 # spoji nedavne zaznamy logu a omezi velikost odpovedi.
 # vstup directory: cesta ke slozce od volajiciho
 # vstup limit: nejvyssi pocet od volajiciho

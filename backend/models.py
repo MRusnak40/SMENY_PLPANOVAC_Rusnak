@@ -59,7 +59,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from database import Base
 
 
-# === Class: User ===
+# === trida: User ===
 # propojuje objekty pythonu s databazovou tabulkou users.
 class User(Base):
     # - nazev databazove tabulky
@@ -151,7 +151,7 @@ class User(Base):
     )
 
 
-# === Class: Employee ===
+# === trida: Employee ===
 # propojuje objekty pythonu s databazovou tabulkou employees.
 class Employee(Base):
     # - nazev databazove tabulky
@@ -233,7 +233,7 @@ class Employee(Base):
     )
 
 
-# === Class: Qualification ===
+# === trida: Qualification ===
 # propojuje objekty pythonu s databazovou tabulkou qualifications.
 class Qualification(Base):
     # - nazev databazove tabulky
@@ -269,7 +269,7 @@ class Qualification(Base):
     )
 
 
-# === Class: EmployeeQualification ===
+# === trida: EmployeeQualification ===
 # propojuje objekty pythonu s databazovou tabulkou employee_qualifications.
 class EmployeeQualification(Base):
     # - nazev databazove tabulky
@@ -294,7 +294,7 @@ class EmployeeQualification(Base):
     )
 
 
-# === Class: EmployeeLink ===
+# === trida: EmployeeLink ===
 # propojuje objekty pythonu s databazovou tabulkou employee_links.
 class EmployeeLink(Base):
     """sluzby uplatnuji zakazy oboustranne a pozadovane vazby jako alespon jednoho z kolegu."""
@@ -348,7 +348,7 @@ class EmployeeLink(Base):
     )
 
 
-# === Class: EmployeeRequest ===
+# === trida: EmployeeRequest ===
 # propojuje objekty pythonu s databazovou tabulkou requests.
 class EmployeeRequest(Base):
     """jeden model pokryva vsech sest druhu pozadavku z frontendu.
@@ -534,7 +534,7 @@ class EmployeeRequest(Base):
     )
 
 
-# === Class: Settings ===
+# === trida: Settings ===
 # propojuje objekty pythonu s databazovou tabulkou settings.
 class Settings(Base):
     """zakladni nastaveni; pokrocile obsazeni a limity se ukladaji v samostatnych modelech."""
@@ -752,7 +752,7 @@ class Settings(Base):
     )
 
 
-# === Class: PlanningPeriod ===
+# === trida: PlanningPeriod ===
 # propojuje objekty pythonu s databazovou tabulkou planning_periods.
 class PlanningPeriod(Base):
     """api odvozuje uzavreni planovani z data uzaverky v casovem pasmu europe/prague.
@@ -833,7 +833,7 @@ class PlanningPeriod(Base):
     )
 
 
-# === Class: GenerationJob ===
+# === trida: GenerationJob ===
 # propojuje objekty pythonu s databazovou tabulkou generation_jobs.
 class GenerationJob(Base):
     """uloha uchovava puvodni vstupy; pri jejich zmene ji sluzby oznaci jako zastaralou.
@@ -993,7 +993,7 @@ class GenerationJob(Base):
     )
 
 
-# === Class: GenerationWorker ===
+# === trida: GenerationWorker ===
 # propojuje objekty pythonu s databazovou tabulkou generation_workers.
 class GenerationWorker(Base):
     # - nazev databazove tabulky
@@ -1050,7 +1050,7 @@ class GenerationWorker(Base):
     )
 
 
-# === Class: Schedule ===
+# === trida: Schedule ===
 # propojuje objekty pythonu s databazovou tabulkou schedules.
 class Schedule(Base):
     # - nazev databazove tabulky
@@ -1153,7 +1153,7 @@ class Schedule(Base):
     )
 
 
-# === Class: Shift ===
+# === trida: Shift ===
 # propojuje objekty pythonu s databazovou tabulkou shifts.
 class Shift(Base):
     """casy smeny se odvozuji z data a typu podle aktualnich hodin frontendu."""
@@ -1193,7 +1193,7 @@ class Shift(Base):
     )
 
 
-# === Class: Assignment ===
+# === trida: Assignment ===
 # propojuje objekty pythonu s databazovou tabulkou assignments.
 class Assignment(Base):
     # - nazev databazove tabulky
@@ -1238,7 +1238,7 @@ class Assignment(Base):
     )
 
 
-# === Class: Swap ===
+# === trida: Swap ===
 # propojuje objekty pythonu s databazovou tabulkou swaps.
 class Swap(Base):
     """vlastnictvi nabidky je oddelene od prirazeni zmenenych prijetim vymeny."""
@@ -1317,7 +1317,7 @@ class Swap(Base):
     )
 
 
-# === Class: SwapCandidate ===
+# === trida: SwapCandidate ===
 # propojuje objekty pythonu s databazovou tabulkou swap_candidates.
 class SwapCandidate(Base):
     """kazdy prijemce zustava propojeny se svou cilovou smenou i pri odmitnuti.
@@ -1419,7 +1419,7 @@ class SwapCandidate(Base):
     )
 
 
-# === Class: AuthSession ===
+# === trida: AuthSession ===
 # propojuje objekty pythonu s databazovou tabulkou auth_sessions.
 class AuthSession(Base):
     """kratkodobe nahodne pristupove tokeny; puvodni hodnoty existuji jen v cookie s ochranou httponly."""
@@ -1472,7 +1472,7 @@ class AuthSession(Base):
     )
 
 
-# === Class: RefreshToken ===
+# === trida: RefreshToken ===
 # propojuje objekty pythonu s databazovou tabulkou refresh_tokens.
 class RefreshToken(Base):
     """historie postupne menenych obnovovacich tokenu do puvodniho konce platnosti rodiny.
@@ -1566,7 +1566,7 @@ class RefreshToken(Base):
     )
 
 
-# === Class: CoverageProfile ===
+# === trida: CoverageProfile ===
 # propojuje objekty pythonu s databazovou tabulkou coverage_profiles.
 class CoverageProfile(Base):
     """nezavisle obsazeni pro kombinace pracovniho dne nebo vikendu a denni nebo nocni smeny."""
@@ -1631,7 +1631,7 @@ class CoverageProfile(Base):
     )
 
 
-# === Class: LimitRule ===
+# === trida: LimitRule ===
 # propojuje objekty pythonu s databazovou tabulkou limit_rules.
 class LimitRule(Base):
     """globalni limity s employee_id null nebo osobni limity, pripadne omezene datem."""
@@ -1765,7 +1765,7 @@ class LimitRule(Base):
     )
 
 
-# === Class: CooperationRule ===
+# === trida: CooperationRule ===
 # propojuje objekty pythonu s databazovou tabulkou cooperation_rules.
 class CooperationRule(Base):
     """zakazy, skupiny alternativnich kolegu a docasna vypnuti omezena datem, dnem nebo smenou."""
@@ -1845,7 +1845,7 @@ class CooperationRule(Base):
     )
 
 
-# === Class: CooperationMember ===
+# === trida: CooperationMember ===
 # propojuje objekty pythonu s databazovou tabulkou cooperation_members.
 class CooperationMember(Base):
     # - nazev databazove tabulky

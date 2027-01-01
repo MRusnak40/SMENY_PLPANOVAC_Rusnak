@@ -31,7 +31,7 @@ from security import (
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-# === Method: login_accounts ===
+# === metoda: login_accounts ===
 # vrati vyvojove ucty jen pri povolenem vyberu a puvodu pozadavku.
 # vstup request: http pozadavek dodany fastapi
 # vstup db: databazova relace dodana zavislosti get_db
@@ -90,7 +90,7 @@ def login_accounts(request: Request, db: DbSession, config: Config):
     }
 
 
-# === Method: save_test_password ===
+# === metoda: save_test_password ===
 # pred ulozenim volitelne citelne vyvojove kopie overi heslo.
 # vstup data: overeny vstup od volajiciho nebo fastapi
 # vstup request: http pozadavek dodany fastapi
@@ -132,7 +132,7 @@ def save_test_password(
     return Response(status_code=204)
 
 
-# === Method: login ===
+# === metoda: login ===
 # overi prihlasovaci udaje, zalozi relaci a vrati prihlaseny ucet.
 # vstup data: overeny vstup od volajiciho nebo fastapi
 # vstup request: http pozadavek dodany fastapi
@@ -182,7 +182,7 @@ def login(
     return result
 
 
-# === Method: current_account ===
+# === metoda: current_account ===
 # vrati ucet odpovidajici overene prihlasovaci relaci.
 # vstup user: uzivatel dodany prihlasovaci zavislosti fastapi
 # vstup db: databazova relace dodana zavislosti get_db
@@ -194,7 +194,7 @@ def current_account(user: CurrentUser, db: DbSession):
     return user_response(db, user)
 
 
-# === Method: refresh ===
+# === metoda: refresh ===
 # preda obnovovaci pozadavek bezpecnostni funkci spravy relace.
 # vstup request: http pozadavek dodany fastapi
 # vstup response: odpoved od volajiciho nebo fastapi
@@ -220,7 +220,7 @@ def refresh(
     return refresh_session(db, request, response, config, csrf_token)
 
 
-# === Method: logout ===
+# === metoda: logout ===
 # ukonci prihlasovaci relaci a vrati prazdnou uspesnou odpoved.
 # vstup request: http pozadavek dodany fastapi
 # vstup db: databazova relace dodana zavislosti get_db

@@ -36,14 +36,14 @@ engine = create_engine(database_url, pool_pre_ping=True, hide_parameters=True)
 SessionLocal = sessionmaker(bind=engine)
 
 
-# === Class: Base ===
+# === trida: Base ===
 # poskytuje sdilena metadata sqlalchemy pro vsechny databazove modely.
 class Base(DeclarativeBase):
     # - zdedi chovani bez dalsi implementace
     pass
 
 
-# === Method: get_db ===
+# === metoda: get_db ===
 # otevre databazovou relaci a po dokonceni pozadavku ji zavre.
 # vstupy: volajici nepredava zadne argumenty
 # vraci: iterator poskytujici databazovou relaci
